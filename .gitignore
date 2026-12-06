@@ -7,3 +7,4 @@ logs/
 data/processed/
 data/raw/*.txt
 !.gitkeep
+.crewai_local/
