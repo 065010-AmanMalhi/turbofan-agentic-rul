@@ -1,5 +1,5 @@
 {
-  "name": "Sensor Agentic Pipeline Action Router",
+  "name": "Sensor Data Agentic Pipeline - Action Router",
   "nodes": [
     {
       "parameters": {
@@ -8,12 +8,12 @@
         "responseMode": "responseNode",
         "options": {}
       },
-      "id": "webhook-sensor-action",
+      "id": "webhook-trigger",
       "name": "Sensor Action Webhook",
       "type": "n8n-nodes-base.webhook",
       "typeVersion": 2,
       "position": [240, 300],
-      "webhookId": "sensor-action"
+      "webhookId": "sensor-action-webhook"
     },
     {
       "parameters": {
@@ -21,19 +21,12 @@
           "values": [
             {
               "conditions": {
-                "options": {
-                  "caseSensitive": true,
-                  "leftValue": "",
-                  "typeValidation": "strict"
-                },
+                "options": { "caseSensitive": true, "leftValue": "", "typeValidation": "strict" },
                 "conditions": [
                   {
                     "leftValue": "={{ $json.body.action }}",
                     "rightValue": "trigger_alert",
-                    "operator": {
-                      "type": "string",
-                      "operation": "equals"
-                    }
+                    "operator": { "type": "string", "operation": "equals" }
                   }
                 ],
                 "combinator": "and"
@@ -43,19 +36,12 @@
             },
             {
               "conditions": {
-                "options": {
-                  "caseSensitive": true,
-                  "leftValue": "",
-                  "typeValidation": "strict"
-                },
+                "options": { "caseSensitive": true, "leftValue": "", "typeValidation": "strict" },
                 "conditions": [
                   {
                     "leftValue": "={{ $json.body.action }}",
                     "rightValue": "flag_review",
-                    "operator": {
-                      "type": "string",
-                      "operation": "equals"
-                    }
+                    "operator": { "type": "string", "operation": "equals" }
                   }
                 ],
                 "combinator": "and"
@@ -65,19 +51,12 @@
             },
             {
               "conditions": {
-                "options": {
-                  "caseSensitive": true,
-                  "leftValue": "",
-                  "typeValidation": "strict"
-                },
+                "options": { "caseSensitive": true, "leftValue": "", "typeValidation": "strict" },
                 "conditions": [
                   {
                     "leftValue": "={{ $json.body.action }}",
                     "rightValue": "log_only",
-                    "operator": {
-                      "type": "string",
-                      "operation": "equals"
-                    }
+                    "operator": { "type": "string", "operation": "equals" }
                   }
                 ],
                 "combinator": "and"
@@ -89,8 +68,8 @@
         },
         "options": {}
       },
-      "id": "switch-action-tier",
-      "name": "Route by Action Tier",
+      "id": "action-switch",
+      "name": "Route by Action",
       "type": "n8n-nodes-base.switch",
       "typeVersion": 3,
       "position": [480, 300]
@@ -99,73 +78,33 @@
       "parameters": {
         "assignments": {
           "assignments": [
-            {
-              "id": "alert-severity",
-              "name": "severity",
-              "value": "CRITICAL_ALERT",
-              "type": "string"
-            },
-            {
-              "id": "alert-thread",
-              "name": "thread_id",
-              "value": "={{ $json.body.thread_id }}",
-              "type": "string"
-            },
-            {
-              "id": "alert-rul",
-              "name": "estimated_rul",
-              "value": "={{ $json.body.estimated_rul }}",
-              "type": "number"
-            },
-            {
-              "id": "alert-action",
-              "name": "action",
-              "value": "trigger_alert",
-              "type": "string"
-            }
+            { "id": "a1", "name": "severity", "value": "CRITICAL_ALERT", "type": "string" },
+            { "id": "a2", "name": "thread_id", "value": "={{ $json.body.thread_id }}", "type": "string" },
+            { "id": "a3", "name": "estimated_rul", "value": "={{ $json.body.estimated_rul }}", "type": "number" },
+            { "id": "a4", "name": "message", "value": "={{ 'ALERT: ' + $json.body.thread_id + ' RUL=' + $json.body.estimated_rul + ' cycles' }}", "type": "string" }
           ]
         },
         "options": {}
       },
-      "id": "set-critical-alert",
+      "id": "set-alert",
       "name": "Format Critical Alert",
       "type": "n8n-nodes-base.set",
       "typeVersion": 3.4,
-      "position": [740, 140]
+      "position": [740, 160]
     },
     {
       "parameters": {
         "assignments": {
           "assignments": [
-            {
-              "id": "review-severity",
-              "name": "severity",
-              "value": "ENGINEERING_REVIEW",
-              "type": "string"
-            },
-            {
-              "id": "review-thread",
-              "name": "thread_id",
-              "value": "={{ $json.body.thread_id }}",
-              "type": "string"
-            },
-            {
-              "id": "review-rul",
-              "name": "estimated_rul",
-              "value": "={{ $json.body.estimated_rul }}",
-              "type": "number"
-            },
-            {
-              "id": "review-action",
-              "name": "action",
-              "value": "flag_review",
-              "type": "string"
-            }
+            { "id": "r1", "name": "severity", "value": "ENGINEERING_REVIEW", "type": "string" },
+            { "id": "r2", "name": "thread_id", "value": "={{ $json.body.thread_id }}", "type": "string" },
+            { "id": "r3", "name": "estimated_rul", "value": "={{ $json.body.estimated_rul }}", "type": "number" },
+            { "id": "r4", "name": "message", "value": "={{ 'REVIEW: ' + $json.body.thread_id + ' state=' + $json.body.predicted_state }}", "type": "string" }
           ]
         },
         "options": {}
       },
-      "id": "set-flag-review",
+      "id": "set-review",
       "name": "Format Review Flag",
       "type": "n8n-nodes-base.set",
       "typeVersion": 3.4,
@@ -175,48 +114,28 @@
       "parameters": {
         "assignments": {
           "assignments": [
-            {
-              "id": "log-severity",
-              "name": "severity",
-              "value": "INFO_LOG",
-              "type": "string"
-            },
-            {
-              "id": "log-thread",
-              "name": "thread_id",
-              "value": "={{ $json.body.thread_id }}",
-              "type": "string"
-            },
-            {
-              "id": "log-rul",
-              "name": "estimated_rul",
-              "value": "={{ $json.body.estimated_rul }}",
-              "type": "number"
-            },
-            {
-              "id": "log-action",
-              "name": "action",
-              "value": "log_only",
-              "type": "string"
-            }
+            { "id": "l1", "name": "severity", "value": "INFO_LOG", "type": "string" },
+            { "id": "l2", "name": "thread_id", "value": "={{ $json.body.thread_id }}", "type": "string" },
+            { "id": "l3", "name": "estimated_rul", "value": "={{ $json.body.estimated_rul }}", "type": "number" },
+            { "id": "l4", "name": "message", "value": "={{ 'LOG: ' + $json.body.thread_id + ' normal operation' }}", "type": "string" }
           ]
         },
         "options": {}
       },
-      "id": "set-log-only",
+      "id": "set-log",
       "name": "Format Info Log",
       "type": "n8n-nodes-base.set",
       "typeVersion": 3.4,
-      "position": [740, 460]
+      "position": [740, 440]
     },
     {
       "parameters": {
         "respondWith": "json",
-        "responseBody": "={{ { \"status\": \"accepted\", \"severity\": $json.severity, \"thread_id\": $json.thread_id, \"action\": $json.action, \"estimated_rul\": $json.estimated_rul } }}",
+        "responseBody": "={{ { status: 'accepted', severity: $json.severity, thread_id: $json.thread_id, message: $json.message } }}",
         "options": {}
       },
       "id": "respond-webhook",
-      "name": "Respond to Pipeline",
+      "name": "Respond to Webhook",
       "type": "n8n-nodes-base.respondToWebhook",
       "typeVersion": 1.1,
       "position": [1000, 300]
@@ -224,81 +143,26 @@
   ],
   "connections": {
     "Sensor Action Webhook": {
-      "main": [
-        [
-          {
-            "node": "Route by Action Tier",
-            "type": "main",
-            "index": 0
-          }
-        ]
-      ]
+      "main": [[{ "node": "Route by Action", "type": "main", "index": 0 }]]
     },
-    "Route by Action Tier": {
+    "Route by Action": {
       "main": [
-        [
-          {
-            "node": "Format Critical Alert",
-            "type": "main",
-            "index": 0
-          }
-        ],
-        [
-          {
-            "node": "Format Review Flag",
-            "type": "main",
-            "index": 0
-          }
-        ],
-        [
-          {
-            "node": "Format Info Log",
-            "type": "main",
-            "index": 0
-          }
-        ]
+        [{ "node": "Format Critical Alert", "type": "main", "index": 0 }],
+        [{ "node": "Format Review Flag", "type": "main", "index": 0 }],
+        [{ "node": "Format Info Log", "type": "main", "index": 0 }]
       ]
     },
     "Format Critical Alert": {
-      "main": [
-        [
-          {
-            "node": "Respond to Pipeline",
-            "type": "main",
-            "index": 0
-          }
-        ]
-      ]
+      "main": [[{ "node": "Respond to Webhook", "type": "main", "index": 0 }]]
     },
     "Format Review Flag": {
-      "main": [
-        [
-          {
-            "node": "Respond to Pipeline",
-            "type": "main",
-            "index": 0
-          }
-        ]
-      ]
+      "main": [[{ "node": "Respond to Webhook", "type": "main", "index": 0 }]]
     },
     "Format Info Log": {
-      "main": [
-        [
-          {
-            "node": "Respond to Pipeline",
-            "type": "main",
-            "index": 0
-          }
-        ]
-      ]
+      "main": [[{ "node": "Respond to Webhook", "type": "main", "index": 0 }]]
     }
   },
   "active": false,
-  "settings": {
-    "executionOrder": "v1"
-  },
-  "versionId": "1",
-  "meta": {
-    "templateCredsSetupCompleted": true
-  }
+  "settings": { "executionOrder": "v1" },
+  "versionId": "1"
 }
