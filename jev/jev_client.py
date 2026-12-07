@@ -56,7 +56,7 @@ def classify_thread_state(
     state_payload: dict,
     model: str = "qwen2.5:3b",
     base_url: str = "http://localhost:11434",
-    timeout: float = 30.0,
+    timeout: float = 120.0,
 ) -> JevDecision:
     """Send a sensor-thread feature state to Ollama and return a validated ``JevDecision``."""
     system_prompt = (
