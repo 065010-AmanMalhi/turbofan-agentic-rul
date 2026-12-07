@@ -2,6 +2,12 @@
 
 from __future__ import annotations
 
+import os
+
+# Guard against OpenBLAS thread-pool memory exhaustion when Docker/WSL2 are active on Windows.
+os.environ.setdefault("OPENBLAS_NUM_THREADS", "1")
+os.environ.setdefault("OMP_NUM_THREADS", "1")
+
 import argparse
 from pathlib import Path
 
