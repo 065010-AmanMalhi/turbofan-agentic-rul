@@ -1,11 +1,4 @@
-"""Jev behavioral-contract client using local Ollama structured JSON output.
-
-TypeSafe AI's Jev models accept a structured state and return calibrated
-class probabilities without generating free-form prose. Because TypeSafe AI's
-proprietary weights are not open-sourced, this module enforces the exact same
-typed-probability contract locally against Ollama's ``/api/chat`` JSON-schema
-mode, keeping the pipeline 100% offline, zero-cost, and reproducible.
-"""
+"""Jev-style typed-probability decision client backed by local Ollama."""
 
 from __future__ import annotations
 
@@ -13,16 +6,18 @@ import json
 from typing import Literal
 
 import requests
-from pydantic import BaseModel, Field, ValidationError
+from pydantic import BaseModel, Field, ValidationError, model_validator
 
 JevState = Literal["normal", "degraded", "condition_shift"]
+EXPECTED_STATES: tuple[JevState, ...] = ("normal", "degraded", "condition_shift")
 
-_JEV_JSON_SCHEMA = {
+# Strict JSON Schema passed to Ollama's structured-output `format` parameter.
+JEV_JSON_SCHEMA: dict = {
     "type": "object",
     "properties": {
         "predicted_state": {
             "type": "string",
-            "enum": ["normal", "degraded", "condition_shift"],
+            "enum": list(EXPECTED_STATES),
         },
         "confidence": {"type": "number", "minimum": 0.0, "maximum": 1.0},
         "probabilities": {
@@ -32,15 +27,17 @@ _JEV_JSON_SCHEMA = {
                 "degraded": {"type": "number", "minimum": 0.0, "maximum": 1.0},
                 "condition_shift": {"type": "number", "minimum": 0.0, "maximum": 1.0},
             },
-            "required": ["normal", "degraded", "condition_shift"],
+            "required": list(EXPECTED_STATES),
+            "additionalProperties": False,
         },
     },
     "required": ["predicted_state", "confidence", "probabilities"],
+    "additionalProperties": False,
 }
 
 
 class JevClientError(Exception):
-    """Raised when Ollama is unreachable or violates the Jev JSON contract."""
+    """Raised when Ollama is unreachable or violates the Jev probability contract."""
 
 
 class JevDecision(BaseModel):
@@ -51,6 +48,21 @@ class JevDecision(BaseModel):
     probabilities: dict[JevState, float]
     model: str
 
+    @model_validator(mode="after")
+    def _validate_probability_contract(self) -> JevDecision:
+        """Enforce all 3 state keys, [0, 1] bounds, and argmax consistency."""
+        if set(self.probabilities.keys()) != set(EXPECTED_STATES):
+            raise ValueError(f"probabilities must contain exactly {EXPECTED_STATES}")
+        for state, prob in self.probabilities.items():
+            if not (0.0 <= prob <= 1.0):
+                raise ValueError(f"probability for {state} out of [0, 1]: {prob}")
+        top_state = max(self.probabilities, key=lambda k: self.probabilities[k])
+        if self.predicted_state != top_state:
+            raise ValueError(
+                f"predicted_state '{self.predicted_state}' does not match argmax '{top_state}'"
+            )
+        return self
+
 
 def classify_thread_state(
     state_payload: dict,
@@ -60,19 +72,28 @@ def classify_thread_state(
 ) -> JevDecision:
     """Send a sensor-thread feature state to Ollama and return a validated ``JevDecision``."""
     system_prompt = (
-        "You are a Jev-style probabilistic decision classifier for turbofan sensor threads. "
-        "Given the JSON state metrics (z-score drift, FFT spectral features, and operating-condition "
-        "shifts), output ONLY calibrated probabilities for 'normal', 'degraded', and 'condition_shift' "
-        "that sum to 1.0, plus 'predicted_state' and 'confidence'. Do not output prose."
+        "You are a Jev-style probabilistic decision classifier for NASA CMAPSS turbofan sensor threads. "
+        "Output ONLY JSON matching the schema. Do NOT generate prose.\n"
+        "Decision rules:\n"
+        "- 'condition_shift': op_setting_std >= 0.5 (multi-regime operating condition shift, e.g. FD002).\n"
+        "- 'degraded': op_setting_std < 0.5 AND (max_abs_z >= 3.0 OR len(flagged_sensors) >= 2).\n"
+        "- 'normal': op_setting_std < 0.5 AND max_abs_z < 3.0 AND len(flagged_sensors) < 2.\n"
+        "Examples:\n"
+        'Input: {"op_setting_std": 0.002, "max_abs_z": 12.0, "flagged_sensors": ["sensor_2","sensor_3","sensor_4"]} -> '
+        '{"predicted_state":"degraded","confidence":0.88,"probabilities":{"normal":0.07,"degraded":0.88,"condition_shift":0.05}}\n'
+        'Input: {"op_setting_std": 15.2, "max_abs_z": 2.7, "flagged_sensors": ["sensor_4"]} -> '
+        '{"predicted_state":"condition_shift","confidence":0.82,"probabilities":{"normal":0.10,"degraded":0.08,"condition_shift":0.82}}\n'
+        'Input: {"op_setting_std": 0.001, "max_abs_z": 1.4, "flagged_sensors": []} -> '
+        '{"predicted_state":"normal","confidence":0.90,"probabilities":{"normal":0.90,"degraded":0.06,"condition_shift":0.04}}'
     )
     body = {
         "model": model,
         "stream": False,
-        "format": _JEV_JSON_SCHEMA,
+        "format": JEV_JSON_SCHEMA,
         "options": {"temperature": 0.0},
         "messages": [
             {"role": "system", "content": system_prompt},
-            {"role": "user", "content": json.dumps(state_payload, default=str)},
+            {"role": "user", "content": json.dumps(state_payload)},
         ],
     }
 
@@ -80,23 +101,17 @@ def classify_thread_state(
         resp = requests.post(f"{base_url.rstrip('/')}/api/chat", json=body, timeout=timeout)
         resp.raise_for_status()
         raw_content = resp.json()["message"]["content"]
-        parsed = json.loads(raw_content)
-    except (requests.RequestException, KeyError, TypeError, json.JSONDecodeError) as exc:
+    except (requests.RequestException, KeyError, TypeError, ValueError) as exc:
         raise JevClientError(f"Jev/Ollama contract failure: {exc}") from exc
 
     try:
+        parsed = json.loads(raw_content)
         decision = JevDecision(**parsed, model=model)
-    except (ValidationError, TypeError) as exc:
-        raise JevClientError(f"Invalid Jev schema output: {exc}") from exc
+    except (json.JSONDecodeError, ValidationError, TypeError) as exc:
+        raise JevClientError(f"Jev returned invalid JSON/schema (no prose allowed): {exc}") from exc
 
-    # Ensure every probability is bounded and the distribution sums cleanly to ~1.0.
-    probs = decision.probabilities
-    if any(p < 0.0 or p > 1.0 for p in probs.values()):
-        raise JevClientError(f"Probabilities out of [0, 1] bounds: {probs}")
-    total = sum(probs.values())
-    if abs(total - 1.0) > 0.05 or total <= 0.0:
-        raise JevClientError(f"Probabilities must sum to ~1.0, got {total:.4f}")
+    prob_sum = sum(decision.probabilities.values())
+    if not (0.95 <= prob_sum <= 1.05):
+        raise JevClientError(f"Jev probabilities must sum to ~1.0, got {prob_sum:.4f}")
 
-    # Normalize tiny floating-point rounding drift.
-    decision.probabilities = {k: round(v / total, 4) for k, v in probs.items()}
     return decision

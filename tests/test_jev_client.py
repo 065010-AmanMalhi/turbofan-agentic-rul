@@ -27,3 +27,40 @@ def test_jev_client_rejects_prose_or_bad_probabilities():
     with patch("jev.jev_client.requests.post", return_value=mock_resp):
         with pytest.raises(JevClientError):
             classify_thread_state({"thread_id": "FD001_u1"})
+
+
+def test_jev_client_rejects_mismatched_argmax_and_missing_keys():
+    mock_resp = MagicMock()
+    mock_resp.status_code = 200
+    mock_resp.json.return_value = {
+        "message": {
+            "content": (
+                '{"predicted_state":"normal","confidence":0.90,'
+                '"probabilities":{"normal":0.10,"degraded":0.85,"condition_shift":0.05}}'
+            )
+        }
+    }
+    with patch("jev.jev_client.requests.post", return_value=mock_resp):
+        with pytest.raises(JevClientError):
+            classify_thread_state({"thread_id": "FD001_u1"})
+
+
+def test_jev_client_rejects_unreachable_and_bad_sum():
+    import requests
+    with patch("jev.jev_client.requests.post", side_effect=requests.ConnectionError("down")):
+        with pytest.raises(JevClientError):
+            classify_thread_state({"thread_id": "FD001_u1"})
+
+    mock_resp = MagicMock()
+    mock_resp.status_code = 200
+    mock_resp.json.return_value = {
+        "message": {
+            "content": (
+                '{"predicted_state":"normal","confidence":0.50,'
+                '"probabilities":{"normal":0.50,"degraded":0.10,"condition_shift":0.10}}'
+            )
+        }
+    }
+    with patch("jev.jev_client.requests.post", return_value=mock_resp):
+        with pytest.raises(JevClientError):
+            classify_thread_state({"thread_id": "FD001_u1"})

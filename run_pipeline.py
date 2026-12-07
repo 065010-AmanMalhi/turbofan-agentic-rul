@@ -50,9 +50,16 @@ def load_thread_data(
     if processed_files:
         for csv_path in processed_files:
             df = pd.read_csv(csv_path)
+            if df.empty or "unit_number" not in df.columns:
+                continue
             unit_id = int(df["unit_number"].iloc[0])
             if all_units or (units is None) or (unit_id in units):
                 threads[f"{dataset}_unit_{unit_id}"] = df
+        if units is not None and not all_units:
+            loaded_units = {int(df["unit_number"].iloc[0]) for df in threads.values()}
+            missing = [u for u in units if u not in loaded_units]
+            if missing:
+                raise ValueError(f"Requested unit(s) {missing} not found in {processed_dir}.")
     else:
         raw_file = raw_dir / f"train_{dataset}.txt"
         if not raw_file.exists():
