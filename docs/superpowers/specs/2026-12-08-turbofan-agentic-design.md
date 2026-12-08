@@ -4,7 +4,7 @@
 **Team:** Akshit Kansal, Aman Malhi, Mayank  
 **Course:** Fraud Analytics and Anomaly Detection (Prof. Ashok Kumar Harnal)  
 **Deadline:** 10 Dec 2026  
-**Status:** Draft for approval
+**Status:** Approved 2026-12-08. The team delegated all technical decisions to the builder; the calls made are listed in sections 5, 7 and 11.
 
 ---
 
