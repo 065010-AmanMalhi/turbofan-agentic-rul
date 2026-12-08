@@ -5,7 +5,7 @@ Agent 4, Maintenance Planner: decides an action for every unit and makes it happ
 
 For each unit (test engine or bearing recording):
 1. Decision model (Jev-style, choice question) picks one action, with probabilities.
-   Units are sent 16 per request (one question per unit) to keep the run fast.
+   Units are sent a few per request (config.DECISION_BATCH, one question per unit).
 2. Code guard (decision/rules.py): safety override (RUL <= 15 -> ground_engine), low
    confidence (< 0.70) -> human_review, model far from the evidence -> human_review.
 3. LLM reviewer reads the fleet summary and may flag units for a person (human_review).
@@ -21,7 +21,7 @@ import json
 import requests
 
 from agents.llm import Review
-from config import CONFIDENCE_MIN, HTTP_TIMEOUT, RUL_GROUND, RUL_MONITOR, RUL_SCHEDULE
+from config import CONFIDENCE_MIN, DECISION_BATCH, HTTP_TIMEOUT, RUL_GROUND, RUL_MONITOR, RUL_SCHEDULE
 from decision.jev_client import DecisionClient, DecisionError, choice
 from decision.rules import SEVERITY, guard_action, rule_action
 
@@ -31,17 +31,17 @@ BACKSTORY = ("Fleet maintenance controller: grounds an engine only when the evid
              "never lets a critical one fly, and asks a person when the evidence is unclear.")
 
 ENGINE_OPTIONS = {
-    "log_only": f"healthy: predicted remaining life above {RUL_MONITOR} cycles and health index normal",
-    "monitor": f"watch closely: remaining life {RUL_SCHEDULE + 1}-{RUL_MONITOR} cycles, or health index above 3",
-    "schedule_maintenance": f"plan a shop visit: remaining life {RUL_GROUND + 1}-{RUL_SCHEDULE} cycles",
-    "ground_engine": f"remove from service now: remaining life {RUL_GROUND} cycles or less",
+    "log_only": f"RUL over {RUL_MONITOR} and health index under 3",
+    "monitor": f"RUL {RUL_SCHEDULE + 1}-{RUL_MONITOR}, or health index over 3",
+    "schedule_maintenance": f"RUL {RUL_GROUND + 1}-{RUL_SCHEDULE}",
+    "ground_engine": f"RUL {RUL_GROUND} or less",
 }
 BEARING_OPTIONS = {
-    "log_only": "healthy: under 10% of vibration windows abnormal",
-    "monitor": "watch closely: 10-50% of windows abnormal",
-    "schedule_maintenance": "replace the bearing: 50% or more of windows abnormal",
+    "log_only": "under 10% of windows abnormal",
+    "monitor": "10-50% of windows abnormal",
+    "schedule_maintenance": "50% or more abnormal: replace bearing",
 }
-BATCH = 16
+BATCH = DECISION_BATCH
 
 
 def bearing_rule(share: float) -> str:

@@ -64,7 +64,7 @@ Check the project works:
 docker exec turbofan-api python -m pytest -q
 ```
 
-Expected: `34 passed`.
+Expected: `37 passed`.
 
 ## 3. n8n (our own, on port 5680)
 

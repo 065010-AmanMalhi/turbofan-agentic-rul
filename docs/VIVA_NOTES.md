@@ -81,7 +81,7 @@ guard, and an LLM reviewer who can send units to a person.
 **Q. Where is Jev?** TypeSafe's Jev is closed and hosted. Ollama serves open Jev-style
 decision models with the same API (`/v1/systemone`, noul / choice / score questions with
 probabilities). The Selector asks a noul ("is this periodic?"); the Planner asks a choice
-(which action) for every unit, 16 units per request.
+(which action) for every unit, 4 units per request (tev1 works with about 2,000 tokens of context).
 
 **Q. What if the decision model is wrong?** The guard: if predicted RUL ≤ 15, the engine
 is grounded whatever the model says; confidence below 0.70 → human review; a choice two
@@ -107,7 +107,7 @@ with the Python reference: baseline within 0.1%, health index within 0.001, RUL 
 2 cycles. Report: `results/knime_parity_fd002.md`.
 
 **Q. Superpowers?** Design (`docs/superpowers/specs/`), plan (`docs/superpowers/plans/`),
-tests written before code (`tests/`, 34 tests), code review (`docs/superpowers/reviews/`).
+tests written before code (`tests/`, 37 tests), code review (`docs/superpowers/reviews/`).
 
 **Q. Limitations?** Engine data is simulated; the RUL cap means long remaining lives are
 reported as "125+"; CWRU faults are machined, not natural wear; the decision models are

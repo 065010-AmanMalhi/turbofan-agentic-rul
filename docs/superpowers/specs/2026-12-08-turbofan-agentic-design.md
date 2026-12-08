@@ -165,7 +165,7 @@ Jev-style decision layer (7.2) and a code guard, so an LLM cannot pick something
 
 TypeSafe's Jev itself is a closed, hosted model. Ollama (0.35+) serves open Jev-style
 decision models through `POST /v1/systemone` with `noul`, `choice` and `score` questions
-that return probabilities. Primary: `tev1` (4B) or `nimble` (9B), chosen by the laptop's
+that return probabilities. Primary: `tev1` (4B) or `nimble` (9B), chosen by the PC's
 RAM. If no decision model is available, the client falls back to a documented
 rule-based scorer and the md states clearly that the fallback was used. Outputs are
 validated (keys present, probabilities in [0, 1], sum about 1).

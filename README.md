@@ -56,7 +56,7 @@ decision model proposes a decision with probabilities → a code guard accepts, 
 | `runs/` | one folder per run (md files, charts, decisions.json) |
 | `results/` | numbers quoted in the report, the KNIME parity check, a sample run |
 | `docs/` | KNIME build guide, FFT line by line, viva notes, setup guide, Superpowers design/plan/review |
-| `tests/` | 34 automated tests |
+| `tests/` | 37 automated tests |
 
 ## Run it
 

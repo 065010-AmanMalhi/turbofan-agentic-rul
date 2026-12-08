@@ -59,7 +59,7 @@ model alone:
 | Sensor Profiler | number of operating states, signal character | k-Means with silhouette choice of k; periodicity score | `01_sensor_profiler.md` |
 | Method Selector | z-score or FFT per stream | periodicity ≥ 0.25 and window ≥ 256 samples; Jev-style noul "is this periodic?" | `02_method_selector.md` |
 | Prognostics Analyst | health state and remaining life per unit | KNIME exports (engines); FFT branch (bearings) | `03_prognostics_analyst.md` + charts |
-| Maintenance Planner | action per unit: log, monitor, schedule maintenance, ground engine, human review | Jev-style choice per unit (16 per request), guard, LLM review | `04_maintenance_planner.md`, `decisions.json`, n8n work orders |
+| Maintenance Planner | action per unit: log, monitor, schedule maintenance, ground engine, human review | Jev-style choice per unit (4 per request), guard, LLM review | `04_maintenance_planner.md`, `decisions.json`, n8n work orders |
 
 ### 2.3 Jev decision models
 
@@ -183,7 +183,7 @@ to be within 15 cycles of failure.
 - One module per responsibility, each opening with a docstring that states its purpose, inputs and outputs.
 - Every threshold in one file (`config.py`) with the reason for its value.
 - The FFT explained line by line (Appendix A); the KNIME workflow annotated by part.
-- 34 automated tests, written before the code they test (Superpowers test-driven development).
+- 37 automated tests, written before the code they test (Superpowers test-driven development).
 - Every run leaves a readable trail: one Markdown file per agent with the evidence, the
   decision, who made it (model or rule), what the guard changed and what the reviewer said.
 

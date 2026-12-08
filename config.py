@@ -82,4 +82,7 @@ OLLAMA_URL = _setting("OLLAMA_URL", "http://localhost:11435")
 DECISION_MODEL = _setting("DECISION_MODEL", "tev1")   # Jev-style decision model (/v1/systemone)
 CHAT_MODEL = _setting("CHAT_MODEL", "qwen2.5:3b")     # small chat model the crewAI agents reason with
 N8N_ACTION_WEBHOOK = _setting("N8N_ACTION_WEBHOOK", "http://localhost:5680/webhook/turbofan-action")
-HTTP_TIMEOUT = 60                  # seconds; every network call uses a timeout
+HTTP_TIMEOUT = 300                 # seconds; generous because the first call loads the model on a CPU-only PC
+# tev1 works with about 2,000 tokens of context (Ollama model notes), so the Planner sends
+# a few units per request instead of all at once.
+DECISION_BATCH = 4
