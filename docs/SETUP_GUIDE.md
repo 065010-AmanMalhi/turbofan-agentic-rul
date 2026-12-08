@@ -83,7 +83,9 @@ Expected: `37 passed`.
 4. In n8n, open **Turbofan - action router** → double-click **Telegram alert** →
    **Credential → Create new** → paste the token → Save. In **Chat ID**, replace
    `PUT_YOUR_TELEGRAM_CHAT_ID_HERE` with your number. Close and **Save**.
-5. Switch the workflow **Active** (toggle at the top right; newer n8n calls it **Publish**).
+5. Switch the workflow **Active** (toggle at the top right).
+   Give n8n about 30 seconds after activating before the first run: until then the
+   webhook is not registered and the Planner's md shows "n8n ... 404".
 
 ## 4. Run the pipeline
 
@@ -127,7 +129,7 @@ git remote -v
 Both lines must show `https://065008gif@github.com/065008gif/turbofan-agentic-rul.git`. Then:
 
 ```
-git push origin main
+git push origin HEAD
 ```
 
 If a browser window asks you to sign in to GitHub, sign in as **065008gif**. If it shows
