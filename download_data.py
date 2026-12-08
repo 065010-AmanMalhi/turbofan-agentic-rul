@@ -9,7 +9,13 @@ but nothing populated it) - this restores that missing step.
 Run this on YOUR machine, not inside a locked-down sandbox: it needs real
 internet access and, for the Kaggle route, your own Kaggle API token.
 
-Two ways to get the data - pick whichever works for you:
+NOTE: FD001 and FD002 are already committed in data/raw/, so normally you do not need
+this script at all. Use it only to fetch FD003/FD004 or to re-download.
+
+Three ways to get the data - pick whichever works for you:
+
+  0. GitHub mirror (default, no account needed):
+       python download_data.py --source mirror
 
   1. Kaggle (recommended - one line, no manual download):
        pip install kagglehub
@@ -41,6 +47,10 @@ RAW_DIR = Path(__file__).parent / "data" / "raw"
 # Public, no-login-required mirror of the original NASA C-MAPSS data.
 NASA_ZIP_URL = "https://data.nasa.gov/docs/legacy/CMAPSSData.zip"
 
+# Public GitHub mirror of the same 12 text files.
+MIRROR_URL = "https://raw.githubusercontent.com/schwxd/LSTM-Keras-CMAPSS/master/C-MAPSS-Data"
+CMAPSS_FILES = [f"{kind}_FD00{i}.txt" for i in range(1, 5) for kind in ("train", "test", "RUL")]
+
 # Kaggle's hosted copy of the same dataset.
 KAGGLE_DATASET_SLUG = "behrad3d/nasa-cmaps"
 
@@ -60,6 +70,15 @@ def download_from_nasa() -> None:
 
     # The zip itself isn't needed once its contents are on disk
     zip_path.unlink()
+    print(f"Done. Files are in {RAW_DIR}")
+
+
+def download_from_mirror() -> None:
+    """Download the 12 C-MAPSS text files one by one from the GitHub mirror."""
+    RAW_DIR.mkdir(parents=True, exist_ok=True)
+    for name in CMAPSS_FILES:
+        print(f"Downloading {name} ...")
+        urllib.request.urlretrieve(f"{MIRROR_URL}/{name}", RAW_DIR / name)
     print(f"Done. Files are in {RAW_DIR}")
 
 
@@ -91,13 +110,15 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description="Fetch the CMAPSS dataset into data/raw/")
     parser.add_argument(
         "--source",
-        choices=["kaggle", "nasa"],
-        default="kaggle",
-        help="Where to download the data from (default: kaggle)",
+        choices=["mirror", "kaggle", "nasa"],
+        default="mirror",
+        help="Where to download the data from (default: mirror)",
     )
     args = parser.parse_args()
 
-    if args.source == "kaggle":
+    if args.source == "mirror":
+        download_from_mirror()
+    elif args.source == "kaggle":
         download_from_kaggle()
     else:
         download_from_nasa()
