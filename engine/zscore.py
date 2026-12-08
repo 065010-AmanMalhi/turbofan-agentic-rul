@@ -1,75 +1,49 @@
-"""Explainable z-score anomaly feature extractor using scikit-learn and NumPy."""
+"""
+engine/zscore.py
+----------------
+State-aware z-scores: each reading is compared with the normal values of ITS OWN
+operating state, never with one global average.
 
-from __future__ import annotations
+    z = (reading - mean of healthy readings in the same state) / their standard deviation
+
+z = 0 means "exactly normal for this state"; |z| = 3 means "3 standard deviations away".
+
+Functions
+- state_baseline(df, sensors, state_col, healthy_mask) -> long table [state, sensor, mean, std]
+- state_zscores(df, baseline, sensors, state_col)      -> DataFrame of z, one column per sensor
+- health_index(z)                                      -> Series: mean |z| over all sensors
+
+The baseline is a long table on purpose: it is exactly what KNIME's GroupBy node outputs
+after an Unpivot, so the KNIME and Python results can be compared row by row.
+Standard deviation is the sample version (divide by n - 1), the same as KNIME's GroupBy.
+"""
 
 import numpy as np
 import pandas as pd
-from pydantic import BaseModel
-from sklearn.preprocessing import StandardScaler
 
 
-class ZScoreResult(BaseModel):
-    """Summary statistics of standardized sensor deviations across a thread."""
-
-    max_abs_z: float
-    mean_abs_z: float
-    anomaly_fraction: float
-    flagged_sensors: list[str]
-    per_sensor_max_z: dict[str, float]
+def state_baseline(df: pd.DataFrame, sensors: list, state_col: str, healthy_mask) -> pd.DataFrame:
+    """Mean and standard deviation of every sensor, per state, using healthy rows only."""
+    healthy = df.loc[np.asarray(healthy_mask, dtype=bool), [state_col] + sensors]
+    long = healthy.melt(id_vars=state_col, var_name="sensor", value_name="value")   # = KNIME Unpivot
+    base = long.groupby([state_col, "sensor"])["value"].agg(mean="mean", std="std").reset_index()
+    return base.rename(columns={state_col: "state"})
 
 
-def compute_zscore_features(
-    df: pd.DataFrame,
-    sensor_cols: list[str],
-    window: int = 15,
-    z_threshold: float = 2.5,
-) -> ZScoreResult:
-    """Compute baseline-standardized z-scores per sensor and flag anomalous excursions.
+def state_zscores(df: pd.DataFrame, baseline: pd.DataFrame, sensors: list, state_col: str) -> pd.DataFrame:
+    """z-score of every reading against the baseline of its own state."""
+    z = pd.DataFrame(index=df.index)
+    for sensor in sensors:
+        b = baseline[baseline["sensor"] == sensor].set_index("state")
+        mean = df[state_col].map(b["mean"])
+        std = df[state_col].map(b["std"])
+        value = (df[sensor] - mean) / std
+        # a sensor that never moved in the healthy period (std 0 or missing) cannot
+        # tell us anything: its z is defined as 0 instead of infinity
+        z[sensor] = value.where(std > 1e-12, 0.0).fillna(0.0)
+    return z
 
-    Each sensor column is standardized against its early healthy baseline window
-    (or the full series when the thread is shorter than ``window``). Zero-variance
-    sensors are explicitly clamped to ``0.0`` so constant CMAPSS channels never
-    produce ``NaN`` or ``Inf``.
-    """
-    if df.empty or not sensor_cols:
-        return ZScoreResult(
-            max_abs_z=0.0,
-            mean_abs_z=0.0,
-            anomaly_fraction=0.0,
-            flagged_sensors=[],
-            per_sensor_max_z={},
-        )
 
-    # Use the first `window` cycles as the healthy baseline when available;
-    # for short threads (< window), fall back to the entire available series.
-    baseline_len = min(len(df), max(window, 1))
-    baseline_df = df[sensor_cols].iloc[:baseline_len]
-
-    # Fit scikit-learn StandardScaler on the baseline slice to capture mean and std.
-    scaler = StandardScaler()
-    scaler.fit(baseline_df.to_numpy(dtype=float))
-
-    # Guard against constant sensors where scale_ == 0 (or near-zero); replace 0 with 1
-    # so division leaves zero-centered values at 0.0 instead of NaN/Inf.
-    safe_scale = np.where(scaler.scale_ < 1e-12, 1.0, scaler.scale_)
-    values = df[sensor_cols].to_numpy(dtype=float)
-    z_matrix = (values - scaler.mean_) / safe_scale
-
-    # Zero out any column whose baseline standard deviation was effectively zero.
-    zero_var_mask = scaler.scale_ < 1e-12
-    z_matrix[:, zero_var_mask] = 0.0
-
-    abs_z = np.abs(z_matrix)
-    per_sensor_max = {
-        col: float(np.max(abs_z[:, idx])) for idx, col in enumerate(sensor_cols)
-    }
-    flagged = [col for col, val in per_sensor_max.items() if val >= z_threshold]
-    anomaly_fraction = float(np.mean(abs_z >= z_threshold))
-
-    return ZScoreResult(
-        max_abs_z=float(np.max(abs_z)),
-        mean_abs_z=float(np.mean(abs_z)),
-        anomaly_fraction=anomaly_fraction,
-        flagged_sensors=flagged,
-        per_sensor_max_z=per_sensor_max,
-    )
+def health_index(z: pd.DataFrame) -> pd.Series:
+    """One number per reading: the average distance from normal over all sensors."""
+    return z.abs().mean(axis=1)
