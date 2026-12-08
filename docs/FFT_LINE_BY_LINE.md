@@ -139,9 +139,10 @@ The Method Selector measured how strongly each signal repeats (periodicity: best
 autocorrelation after removing the trend):
 
 - bearing vibration: median **0.70**. It repeats, so frequency content is meaningful → FFT.
-- turbofan sensors: median **0.10 to 0.15**. One reading per flight, slowly drifting with wear.
-  An FFT of such a series puts nearly all energy in the lowest bin (the trend itself): in
-  the original code the "dominant frequency" was the lowest bin for 100 out of 100 engines.
+- turbofan sensors: stream median **0.10 to 0.15** (single series up to 0.35). One reading per flight, slowly drifting with wear.
+  An FFT of such a series puts most energy in the lowest bins (the trend itself): in the
+  first version of the pipeline the "dominant frequency" of FD001 test engines was the
+  lowest bin for 62 of 100 engines (`results/previous_version.md`).
   → z-score against the healthy level of the same operating state.
 
 The rule (`engine/strategy.py`): FFT if periodicity ≥ 0.25 and the window has ≥ 256 samples.

@@ -15,6 +15,13 @@ Request  : {"model": ..., "state": <text or JSON>, "questions": {name: {type, in
 Response : {"answers": {name: {"type": "choice", "choice", "probabilities", "confidence"}
                                | {"type": "noul", "noul"}}, "usage": {...}}
 
+Two numbers come back with a choice, and they mean different things:
+  - probabilities[option]: how likely the model thinks each option is. The guard uses the
+    chosen option's probability (Answer.probability) against the 0.70 threshold.
+  - confidence: Ollama defines it as 1 - H(p)/ln(N), how concentrated the whole distribution
+    is (0 = uniform). With 4 options a 0.90 top probability gives only about 0.69, so it is
+    recorded (Answer.concentration) but not used as the threshold.
+
 Every answer is checked (right type, option was offered, probabilities in 0..1 and
 summing to about 1). Anything wrong raises DecisionError; the calling agent then uses
 the rules in decision/rules.py and writes that it did so.
@@ -38,10 +45,11 @@ class DecisionError(Exception):
 @dataclass
 class Answer:
     type: str                         # "noul" or "choice"
-    value: object                     # probability (noul) or chosen option (choice)
-    confidence: float                 # noul: distance from a coin-flip, scaled to 0..1; choice: model's own
+    value: object                     # probability of "yes" (noul) or chosen option (choice)
+    probability: float                # probability of the answer given (used by the guard)
+    concentration: float = 0.0        # Ollama's "confidence" = 1 - entropy/ln(N) (recorded only)
     probabilities: dict = field(default_factory=dict)
-    source: str = "decision_model"    # or "rule_fallback"
+    source: str = "decision_model"
 
 
 def noul(instructions: str) -> dict:
@@ -67,7 +75,7 @@ def _parse(name: str, question: dict, raw: dict) -> Answer:
         raise DecisionError(f"answer '{name}' is missing")
     if question["type"] == "noul":
         p = _prob(raw.get("noul"), f"noul '{name}'")
-        return Answer("noul", p, abs(p - 0.5) * 2, {"yes": p, "no": 1 - p})
+        return Answer("noul", p, max(p, 1 - p), abs(p - 0.5) * 2, {"yes": p, "no": 1 - p})
     options = set(question["criteria"])
     picked = raw.get("choice")
     if picked not in options:
@@ -77,8 +85,10 @@ def _parse(name: str, question: dict, raw: dict) -> Answer:
         raise DecisionError(f"choice '{name}' has probabilities for options that were not offered")
     if probs and not 0.9 <= sum(probs.values()) <= 1.1:
         raise DecisionError(f"choice '{name}' probabilities sum to {sum(probs.values()):.2f}, not about 1")
-    conf = _prob(raw.get("confidence", probs.get(picked, 0.0)), f"confidence '{name}'")
-    return Answer("choice", picked, conf, probs)
+    concentration = _prob(raw.get("confidence", 0.0), f"confidence '{name}'")
+    if picked not in probs:
+        raise DecisionError(f"choice '{name}' has no probability for the chosen option {picked!r}")
+    return Answer("choice", picked, probs[picked], concentration, probs)
 
 
 class DecisionClient:

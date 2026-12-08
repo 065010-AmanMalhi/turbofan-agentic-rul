@@ -12,6 +12,7 @@ HEALTH_FLAG_Z 3.0, CONFIDENCE_MIN 0.70).
 Functions
 - rule_action(rul, hi)                      -> action
 - guard_action(action, confidence, rul, hi) -> (final_action, note)
+  `confidence` = the decision model's probability for the action it chose.
 """
 
 from config import CONFIDENCE_MIN, HEALTH_FLAG_Z, RUL_GROUND, RUL_MONITOR, RUL_SCHEDULE
@@ -36,7 +37,7 @@ def guard_action(action: str, confidence: float, rul: float, hi: float) -> tuple
         return "ground_engine", (f"safety override: predicted RUL {rul:.0f} <= {RUL_GROUND} cycles, "
                                  f"model said {action}")
     if confidence < CONFIDENCE_MIN:
-        return "human_review", f"confidence {confidence:.2f} < {CONFIDENCE_MIN}: a person decides"
+        return "human_review", f"probability {confidence:.2f} < {CONFIDENCE_MIN}: a person decides"
     expected = rule_action(rul, hi)
     if abs(SEVERITY[action] - SEVERITY[expected]) >= 2:
         return "human_review", (f"model chose {action} but the evidence points to {expected}; "

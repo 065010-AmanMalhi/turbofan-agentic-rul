@@ -16,13 +16,14 @@ reading only against healthy readings from the same state.
 
 | What | Result |
 |---|---|
-| Remaining-life error, NASA FD002 (259 unseen test engines) | **RMSE 16.6 cycles** (predict-the-mean: 42.9; previous version: 60.6) |
+| Remaining-life error, NASA FD002 (259 unseen test engines) | **RMSE 16.6 cycles** (predict-the-training-mean: 44.9; previous version: 46.7) |
+| Remaining-life error, NASA FD001 (100 unseen test engines) | **RMSE 16.5 cycles** (predict-the-training-mean: 41.9; previous version: 59.0) |
 | Engine health check, operating states ignored | 0% of near-failure readings caught |
 | Engine health check, one baseline per state | 59% of near-failure readings caught, 0% of healthy readings flagged |
 | Bearings, baseline from one load only | 76% of healthy windows wrongly flagged |
 | Bearings, one baseline per load | 2.5% healthy flagged, 100% of faulty windows caught |
-| Method chosen | engines → **z-score** (periodicity 0.10 to 0.15); bearings → **FFT** (periodicity 0.70) |
-| Actions vs NASA's true RUL | 46 truly critical engines, **0 missed** (27 grounded, rest to the shop) |
+| Method chosen | engines → **z-score** (stream median periodicity 0.10 to 0.15); bearings → **FFT** (median 0.70) |
+| Actions vs NASA's true RUL (rule mode) | 46 truly critical engines, **0 missed** (27 grounded, rest to the shop) |
 
 ## How it fits together
 
@@ -36,9 +37,16 @@ n8n (daily or "run now")  --POST /run-->  api.py  -->  run_pipeline.py
 KNIME (turbofan_health_rul.knwf): states -> per-state z-scores -> health index -> Random Forest RUL -> CSVs
 ```
 
-Each agent follows the same pattern: tested Python tools compute the evidence → a Jev-style
-decision model proposes a decision with probabilities → a code guard accepts, overrides
-(safety) or escalates to a person → a crewAI LLM agent reviews and can flag units for a person.
+What each agent does with its decision:
+
+| Agent | Decides | How |
+|---|---|---|
+| Sensor Profiler | number of operating states | k-Means + silhouette (tool); LLM reviewer comments |
+| Method Selector | z-score or FFT | decision model asks "is it periodic?" (recorded, advisory); the code rule is binding; LLM reviewer comments |
+| Prognostics Analyst | health state, remaining life | KNIME / FFT results + fixed thresholds; LLM reviewer comments |
+| Maintenance Planner | action per unit | decision model proposes (binding unless the guard objects) → safety guard → LLM reviewer can send units to a person → n8n acts |
+
+Any reviewer who disagrees is listed in `00_run_summary.md`.
 
 ## Repository map
 
@@ -56,7 +64,7 @@ decision model proposes a decision with probabilities → a code guard accepts, 
 | `runs/` | one folder per run (md files, charts, decisions.json) |
 | `results/` | numbers quoted in the report, the KNIME parity check, a sample run |
 | `docs/` | KNIME build guide, FFT line by line, viva notes, setup guide, Superpowers design/plan/review |
-| `tests/` | 37 automated tests |
+| `tests/` | 40 automated tests |
 
 ## Run it
 
@@ -82,5 +90,5 @@ Without Docker: `pip install -r requirements.txt`, then `python run_pipeline.py 
 ## Credits
 
 Started from Aman Malhi's first version (commit history preserved); redesigned and
-extended by the team. Built with the Superpowers workflow (design → plan → tests first →
+extended by the team. Built with the Superpowers workflow (design → plan → tests →
 review), with documents in `docs/superpowers/`.

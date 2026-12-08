@@ -50,7 +50,8 @@ BEARING_LOAD_RPM = {0: 1797, 1: 1772, 2: 1750, 3: 1730}
 BEARING_HF_BAND = (2_000, 6_000)   # Hz band where bearing impacts ring the housing
 
 # ---------------------------------------------------------------- method selection (z-score vs FFT)
-PERIODICITY_FFT_MIN = 0.25   # turbofan engines measured 0.03 to 0.17, bearings 0.29 and above
+PERIODICITY_FFT_MIN = 0.25   # stream medians: engines 0.10-0.15, bearings 0.70 (single engine
+                             # sensor series reach 0.35, so the rule uses the stream median)
 FFT_MIN_WINDOW = 256         # fewer samples than this give too few frequency bins to read
 
 # ---------------------------------------------------------------- decisions and actions

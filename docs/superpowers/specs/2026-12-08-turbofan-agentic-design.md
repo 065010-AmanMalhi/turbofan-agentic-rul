@@ -227,3 +227,33 @@ centre, and RMSE within 2 cycles (the two Random Forest implementations differ).
 - Exact md wording, chart styling and file names inside `runs/`.
 - Telegram bot setup steps (needs the team's own bot token at run time, kept in `.env`).
 - Which decision model (`tev1` or `nimble`) to use, based on laptop RAM.
+
+---
+
+## Addendum: decisions changed during the build (2026-12-08)
+
+Recorded so the design stays truthful; each change is reflected in the code and the report.
+
+1. **States in KNIME by rule, not k-Means.** k-Means in KNIME starts from a single random
+   initialisation and can merge two flight conditions. `round(op_setting_1)` gives the same
+   six FD002 states as Python's k-Means on 100% of rows, so KNIME uses the rule and the
+   Profiler's k-Means result is the cross-check. Section 8 steps 2 and the parity-by-centre
+   idea are replaced by this; the export file names are `fd002_baseline.csv`,
+   `fd002_train_health.csv`, `fd002_test_health.csv`, `fd002_test_predictions.csv`,
+   `fd002_metrics.csv`.
+2. **Agent pattern, honestly stated.** Only the Planner's decision-model answer is binding
+   (within the guard). The Selector's decision-model answer is advisory; the periodicity rule
+   is binding. Profiler and Analyst decide with tools and fixed thresholds. All four have an
+   LLM reviewer; the Planner's reviewer can send units to a person.
+3. **Threshold on probability, not Ollama "confidence".** Ollama defines choice confidence as
+   1 − H(p)/ln N. The 0.70 threshold is applied to the chosen option's probability.
+4. **Decision batches of 4, timeout 300 s.** `tev1` works with about 2,000 tokens of context.
+5. **Telegram node ships disabled** so the n8n router activates without a bot; the
+   work-order file is always written.
+6. **Shared-PC hardening.** Ports bound to 127.0.0.1, no auto-restart, n8n volume removed at
+   the end of each session, n8n image pinned to the tested version (1.123.104).
+7. **Evidence table above (section 4).** The "100 / 100 lowest-bin" figure was measured on FD001
+   *training* engines; `tools/measure_previous_version.py` measures *test* engines (62 / 100).
+   The previous version's RUL RMSE quoted in the report is the reproducible capped value
+   (FD001 59.0, FD002 46.7). The engine periodicity range "0.03 to 0.17" was per-engine
+   medians; per-series values reach 0.35, so the rule is applied to the stream median.

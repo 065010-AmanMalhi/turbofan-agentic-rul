@@ -51,7 +51,8 @@ is written in `01_sensor_profiler.md`.
 **Q. z-score formula?** z = (reading − mean of healthy readings in the same state) / their
 standard deviation. "Healthy" = first 30 cycles of every training engine.
 
-**Q. Health index?** Mean |z| over the 14 sensors. About 0.7 when healthy, above 3 near failure.
+**Q. Health index?** Mean |z| over the 14 sensors. About 0.8 when healthy (the average size of a
+normal z-score), above 3 near failure.
 
 **Q. How does the selector decide z-score or FFT?** Periodicity score = best autocorrelation
 after removing the trend. FFT if ≥ 0.25 and the window has ≥ 256 samples. Measured: engines
@@ -68,15 +69,17 @@ scaling, runs inside KNIME with built-in nodes, and is explainable (feature impo
 for this dataset.
 
 **Q. How accurate is it?** FD002: RMSE 16.6 cycles against capped truth on 259 unseen test
-engines (28.3 against uncapped truth). Predicting the average for everyone gives 42.9.
-The original pipeline gave 60.6.
+engines (28.3 against uncapped truth). Predicting the average training label for everyone
+gives 44.9; the team's first pipeline gave 46.7 (FD001: 16.5 vs 41.9 vs 59.0). Script:
+`tools/measure_previous_version.py`.
 
 ## Agents and decisions
 
-**Q. What do the agents actually decide?** Profiler: number of states. Selector: z-score or
-FFT per stream. Analyst: health state per unit. Planner: action per unit. Each decision
-comes from evidence computed by tested tools, a decision model's typed probability, a code
-guard, and an LLM reviewer who can send units to a person.
+**Q. What do the agents actually decide?** Profiler: number of states (k-Means + silhouette).
+Selector: z-score or FFT (the decision model's answer is recorded and compared, the code rule
+is binding). Analyst: health state per unit (fixed thresholds on KNIME / FFT results). Planner:
+action per unit (decision model, binding unless the safety guard objects; the LLM reviewer can
+send units to a person). Every reviewer comments; disagreements are listed in the run summary.
 
 **Q. Where is Jev?** TypeSafe's Jev is closed and hosted. Ollama serves open Jev-style
 decision models with the same API (`/v1/systemone`, noul / choice / score questions with
@@ -84,9 +87,11 @@ probabilities). The Selector asks a noul ("is this periodic?"); the Planner asks
 (which action) for every unit, 4 units per request (tev1 works with about 2,000 tokens of context).
 
 **Q. What if the decision model is wrong?** The guard: if predicted RUL ≤ 15, the engine
-is grounded whatever the model says; confidence below 0.70 → human review; a choice two
+is grounded whatever the model says; probability of the chosen action below 0.70 → human
+review (not Ollama's 'confidence', which measures how spread out all the probabilities are:
+with 4 options a 90% pick scores only about 0.69); a choice two
 levels away from the evidence → human review. A test feeds a model that always says
-"log_only" with 95% confidence; every critical engine is still grounded.
+"log_only" with 95% probability; every critical engine is still grounded.
 
 **Q. How do you know the actions are good?** They are scored against NASA's true RUL:
 of the 46 test engines that were truly within 15 cycles of failure, none was left without
@@ -107,8 +112,10 @@ with the Python reference: baseline within 0.1%, health index within 0.001, RUL 
 2 cycles. Report: `results/knime_parity_fd002.md`.
 
 **Q. Superpowers?** Design (`docs/superpowers/specs/`), plan (`docs/superpowers/plans/`),
-tests written before code (`tests/`, 37 tests), code review (`docs/superpowers/reviews/`).
+tests for every module (`tests/`), code review (`docs/superpowers/reviews/`).
 
 **Q. Limitations?** Engine data is simulated; the RUL cap means long remaining lives are
 reported as "125+"; CWRU faults are machined, not natural wear; the decision models are
-small local models, so the guard and human review matter.
+small local models, so the guard and human review matter. Bearing healthy test windows come
+from the same recording as the baseline windows (CWRU has one healthy recording per load), and
+CWRU healthy and faulty files were recorded in different sessions.

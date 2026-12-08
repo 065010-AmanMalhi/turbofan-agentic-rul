@@ -2,15 +2,13 @@
 
 ## Remaining useful life (Random Forest, 200 trees, state z-scores + cycle)
 
-| Dataset | Test engines | RMSE (capped at 125) | MAE (capped) | R² (capped) | RMSE (uncapped truth) |
-|---|---|---|---|---|---|
-| FD002 (6 states) | 259 | **16.6** | 12.5 | 0.85 | 28.3 |
-| FD001 (1 state) | 100 | **16.5** | 12.1 | 0.83 | 17.7 |
+| Dataset | Test engines | RMSE (capped at 125) | MAE (capped) | R² (capped) | RMSE (uncapped truth) | Predict-the-training-mean RMSE | Previous version RMSE (capped) |
+|---|---|---|---|---|---|---|---|
+| FD002 (6 states) | 259 | **16.6** | 12.5 | 0.85 | 28.3 | 44.9 | 46.7 |
+| FD001 (1 state) | 100 | **16.5** | 12.1 | 0.83 | 17.7 | 41.9 | 59.0 |
 
-Previous version (commit 057ecea) on FD001: RMSE 60.6; all 100 engines labelled degraded,
-even in their first 40 (healthy) cycles; under the rule written into its Ollama prompt
-(`op_setting_std >= 0.5` means "condition_shift"), all 260 FD002 engines would be labelled
-"condition_shift" and never alerted.
+Previous version = the team's first pipeline (commit 057ecea), measured by
+`tools/measure_previous_version.py` (details in `results/previous_version.md`).
 
 ## Operating states vs anomalies
 

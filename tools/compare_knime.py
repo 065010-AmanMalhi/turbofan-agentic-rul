@@ -8,7 +8,7 @@ Checks (all must pass)
 1. Baseline: same (state, sensor) pairs; mean and std equal within 0.1 % (relative).
    KNIME and pandas may differ in the last digits, or in whether std divides by n or n-1;
    with about 1,300 healthy rows per state that difference is about 0.04 %.
-2. Health index: same rows; largest absolute difference below 0.001.
+2. Health index: same rows; largest relative difference below 0.1 %.
 3. RUL: KNIME's and Python's Random Forests are different programs, so predictions are
    not identical. Required: RMSE within 2 cycles, and predictions correlated above 0.95.
 
@@ -72,9 +72,10 @@ def compare(knime_dir: Path, ref_dir: Path, dataset: str = "FD002") -> ParityRep
     for split in ("train", "test"):
         kh, rh = _read(knime_dir, f"{name}_{split}_health.csv"), _read(ref_dir, f"{name}_{split}_health.csv")
         h = kh.merge(rh, on=KEYS, suffixes=("_k", "_p"))
-        diff = float((h["health_index_k"] - h["health_index_p"]).abs().max()) if len(h) else np.inf
+        diff = float(((h["health_index_k"] - h["health_index_p"]).abs()
+                       / h["health_index_p"].abs().clip(lower=1e-6)).max()) if len(h) else np.inf
         report.add(f"Health index ({split})", len(h) == len(rh) and diff < 1e-3,
-                   f"{len(h)}/{len(rh)} rows matched; max abs diff {diff:.2e}")
+                   f"{len(h)}/{len(rh)} rows matched; max relative diff {diff:.2e}")
 
     kp, rp = _read(knime_dir, f"{name}_test_predictions.csv"), _read(ref_dir, f"{name}_test_predictions.csv")
     p = kp.merge(rp, on="unit_number", suffixes=("_k", "_p"))

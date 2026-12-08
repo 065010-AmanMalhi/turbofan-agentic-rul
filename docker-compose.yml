@@ -1,13 +1,18 @@
-# Containers for THIS project only. The college PC is shared, so names, ports and storage
-# are all prefixed "turbofan" and the ports are NOT the defaults (no clash with anyone's
-# Ollama on 11434 or n8n on 5678).
+# Containers for THIS project only. The college PC is shared, so:
+#  - names, networks and storage are all prefixed "turbofan" (project name below);
+#  - ports are NOT the defaults (no clash with anyone's Ollama on 11434 or n8n on 5678);
+#  - ports are bound to 127.0.0.1, so nobody else on the college network can reach them;
+#  - containers never restart on their own (restart: "no"): after `docker compose down`
+#    nothing of ours runs again.
 #
 #   http://localhost:5680    n8n            (container turbofan-n8n)
-#   http://localhost:11435   Ollama         (container turbofan-ollama)
+#   http://localhost:11435   Ollama         (container turbofan-ollama, needs Ollama 0.35+)
 #   http://localhost:8765    pipeline API   (container turbofan-api, runs our Python code)
 #
-# Start:  docker compose up -d --build        Stop:  docker compose down
-# (`docker compose down` only removes containers of this project; volumes are kept.)
+# Start: docker compose up -d --build
+# Stop:  docker compose down                      (keeps the downloaded models and n8n setup)
+# Leave: docker compose down + docker volume rm turbofan_n8n_data   (also deletes our n8n
+#        account and Telegram token from the PC; see docs/SETUP_GUIDE.md step 7)
 name: turbofan
 
 services:
@@ -15,32 +20,33 @@ services:
     image: ollama/ollama:latest
     container_name: turbofan-ollama
     ports:
-      - "11435:11434"
+      - "127.0.0.1:11435:11434"
     volumes:
-      - turbofan_ollama:/root/.ollama
-    restart: unless-stopped
+      - ollama_models:/root/.ollama
+    restart: "no"
 
   n8n:
     image: docker.n8n.io/n8nio/n8n:1.123.104   # the n8n version the workflows were tested on
     container_name: turbofan-n8n
     ports:
-      - "5680:5678"
+      - "127.0.0.1:5680:5678"
     environment:
       - WEBHOOK_URL=http://localhost:5680/
       - GENERIC_TIMEZONE=Asia/Kolkata
       - TZ=Asia/Kolkata
       # n8n may only write files inside /files, which is the project's maintenance/ folder
       - N8N_RESTRICT_FILE_ACCESS_TO=/files
+      - N8N_DIAGNOSTICS_ENABLED=false
     volumes:
-      - turbofan_n8n:/home/node/.n8n
+      - n8n_data:/home/node/.n8n
       - ./maintenance:/files
-    restart: unless-stopped
+    restart: "no"
 
   api:
     build: .
     container_name: turbofan-api
     ports:
-      - "8765:8765"
+      - "127.0.0.1:8765:8765"
     environment:
       # inside Docker the services find each other by name
       - OLLAMA_URL=http://ollama:11434
@@ -50,8 +56,8 @@ services:
     depends_on:
       - ollama
       - n8n
-    restart: unless-stopped
+    restart: "no"
 
 volumes:
-  turbofan_ollama:
-  turbofan_n8n:
+  ollama_models:
+  n8n_data:

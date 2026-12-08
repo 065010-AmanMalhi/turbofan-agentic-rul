@@ -7,7 +7,7 @@ For each unit (test engine or bearing recording):
 1. Decision model (Jev-style, choice question) picks one action, with probabilities.
    Units are sent a few per request (config.DECISION_BATCH, one question per unit).
 2. Code guard (decision/rules.py): safety override (RUL <= 15 -> ground_engine), low
-   confidence (< 0.70) -> human_review, model far from the evidence -> human_review.
+   probability of the chosen action (< 0.70) -> human_review, model far from the evidence -> human_review.
 3. LLM reviewer reads the fleet summary and may flag units for a person (human_review).
 4. Work orders for every action other than log_only are POSTed to the n8n webhook, which
    sends the alert and files the work orders. The HTTP result is written down.
@@ -85,16 +85,17 @@ def plan(results: dict, client: DecisionClient | None) -> tuple[list, str]:
             if ans is None:
                 proposed, conf, source = rule, 1.0, "rule_fallback"
             else:
-                proposed, conf, source = ans.value, ans.confidence, "decision_model"
+                proposed, conf, source = ans.value, ans.probability, "decision_model"
             if r["kind"] == "turbofan":
                 final, guard = guard_action(proposed, conf, row.rul, row.health_index)
             elif conf < CONFIDENCE_MIN:
-                final, guard = "human_review", f"confidence {conf:.2f} < {CONFIDENCE_MIN}"
+                final, guard = "human_review", f"probability {conf:.2f} < {CONFIDENCE_MIN}"
             elif abs(SEVERITY[proposed] - SEVERITY[rule]) >= 2:
                 final, guard = "human_review", f"model chose {proposed}, evidence points to {rule}"
             else:
                 final, guard = proposed, "accepted"
-            d = {"stream": stream, "unit": uid, "proposed": proposed, "confidence": round(conf, 3),
+            d = {"stream": stream, "unit": uid, "proposed": proposed, "probability": round(conf, 3),
+                 "concentration": None if ans is None else round(ans.concentration, 3),
                  "source": source, "final_action": final, "guard": guard, **_facts(r, row)}
             if r["kind"] == "turbofan":
                 d["true_rul"] = int(row.true_rul)          # NASA answer key: for evaluation only
@@ -162,7 +163,7 @@ def markdown(decisions: list, model_note: str, review: Review, n8n: dict, scores
     urgent = sorted((d for d in decisions if d["final_action"] in ("ground_engine", "human_review")),
                     key=lambda d: d.get("predicted_rul_cycles", 0))[:20]
     urgent_rows = "\n".join(
-        f"| {d['stream']} | {d['unit']} | {d['proposed']} ({d['confidence']:.2f}) | **{d['final_action']}** | {d['guard']} |"
+        f"| {d['stream']} | {d['unit']} | {d['proposed']} ({d['probability']:.2f}) | **{d['final_action']}** | {d['guard']} |"
         for d in urgent)
     return f"""
 ## Actions decided
@@ -176,7 +177,7 @@ Code guard changed {len(changed)} of {len(decisions)} proposals (safety override
 
 ## Most urgent units
 
-| Stream | Unit | Proposed (confidence) | Final | Guard |
+| Stream | Unit | Proposed (probability) | Final | Guard |
 |---|---|---|---|---|
 {urgent_rows}
 

@@ -5,14 +5,16 @@
       "mae_capped": 12.455250965250965,
       "r2_capped": 0.8506551072197047,
       "rmse_raw": 28.285549880572095,
-      "engines": 259
+      "engines": 259,
+      "predict_train_mean_rmse": 44.92892745312801
     },
     "FD001": {
       "rmse_capped": 16.486407499816327,
       "mae_capped": 12.13125,
       "r2_capped": 0.8307446708710401,
       "rmse_raw": 17.67172691759354,
-      "engines": 100
+      "engines": 100,
+      "predict_train_mean_rmse": 41.94179565195834
     }
   },
   "engine_states_effect": {
@@ -94,10 +96,25 @@
     }
   ],
   "previous_version": {
-    "note": "Aman Malhi's first pipeline (commit 057ecea), measured 2026-12-08",
-    "fd001_rul_rmse": 60.6,
-    "fd001_engines_labelled_degraded": "100/100",
-    "fd001_first_40_cycles_labelled_degraded": "100/100",
-    "fd002_engines_never_alerted_under_prompt_rule": "260/260"
+    "FD001": {
+      "test_engines": 100,
+      "rmse_raw": 60.63180353576825,
+      "rmse_capped": 59.02582146823541,
+      "test_engines_labelled_degraded": 100,
+      "train_engines_first_40_cycles_labelled_degraded": 100,
+      "train_engines": 100,
+      "fft_dominant_frequency_is_lowest_bin": 62,
+      "train_engines_condition_shift_under_prompt_rule": 0
+    },
+    "FD002": {
+      "test_engines": 259,
+      "rmse_raw": 54.68604707943101,
+      "rmse_capped": 46.700144684074736,
+      "test_engines_labelled_degraded": 98,
+      "train_engines_first_40_cycles_labelled_degraded": 102,
+      "train_engines": 260,
+      "fft_dominant_frequency_is_lowest_bin": 6,
+      "train_engines_condition_shift_under_prompt_rule": 260
+    }
   }
 }

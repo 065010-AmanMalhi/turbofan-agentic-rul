@@ -12,7 +12,8 @@ BUILD_JS = r"""
 const body = $input.first().json.body || {};
 const orders = body.work_orders || [];
 const counts = body.counts || {};
-const runId = body.run_id || 'unknown-run';
+// keep only safe characters: the run id becomes part of a file name
+const runId = String(body.run_id || 'unknown-run').replace(/[^A-Za-z0-9_-]/g, '_');
 const rank = { ground_engine: 0, human_review: 1, schedule_maintenance: 2, monitor: 3 };
 orders.sort((a, b) => (rank[a.final_action] ?? 9) - (rank[b.final_action] ?? 9));
 
@@ -21,13 +22,13 @@ const lines = [
   '',
   `Filed by n8n at ${new Date().toISOString()}`,
   '',
-  '| # | Stream | Unit | Action | Predicted RUL | Health index | Confidence | Decided by | Guard |',
+  '| # | Stream | Unit | Action | Predicted RUL | Health index | Probability | Decided by | Guard |',
   '|---|---|---|---|---|---|---|---|---|',
 ];
 orders.forEach((o, i) => {
   const id = `WO-${runId}-${String(i + 1).padStart(3, '0')}`;
   lines.push(`| ${id} | ${o.stream} | ${o.unit} | ${o.final_action} | ${o.predicted_rul_cycles ?? '-'} | ` +
-             `${o.health_index ?? o.abnormal_window_share ?? '-'} | ${o.confidence} | ${o.source} | ${o.guard} |`);
+             `${o.health_index ?? o.abnormal_window_share ?? '-'} | ${o.probability} | ${o.source} | ${o.guard} |`);
 });
 const text = lines.join('\n') + '\n';
 
@@ -66,10 +67,12 @@ router_nodes = [
     node("Telegram alert", "n8n-nodes-base.telegram", 1.2,
          {"chatId": "PUT_YOUR_TELEGRAM_CHAT_ID_HERE",
           "text": "={{ $('Build work orders').item.json.telegram_text }}", "additionalFields": {}},
-         [660, 0], onError="continueRegularOutput"),
+         [660, 0], onError="continueRegularOutput", disabled=True,
+         notes="Switched off by default so the workflow activates without a bot. Add a Telegram "
+               "credential, set the chat ID, then right-click > Activate (enable) this node."),
     node("Reply to Planner", "n8n-nodes-base.respondToWebhook", 1.1,
          {"respondWith": "json",
-          "responseBody": "={{ JSON.stringify({ status: 'accepted', work_orders_filed: $('Build work orders').item.json.n_orders, file: $('Build work orders').item.json.file_path, telegram: $json.error ? 'failed: ' + ($json.error.message || $json.error) : 'sent' }) }}",
+          "responseBody": "={{ JSON.stringify({ status: 'accepted', work_orders_filed: $('Build work orders').item.json.n_orders, file: $('Build work orders').item.json.file_path }) }}",
           "options": {}}, [880, 0]),
 ]
 chain = ["Planner webhook", "Build work orders", "Save work-order file", "Telegram alert", "Reply to Planner"]

@@ -18,7 +18,7 @@ def ref_dir(tmp_path_factory):
 def test_rul_model_beats_old_pipeline_by_far(ref_dir):
     _, scores = ref_dir
     assert scores["engines"] == 259
-    assert scores["rmse_capped"] < 25            # old pipeline: 60.6; predict-the-mean: 41.6
+    assert scores["rmse_capped"] < 25            # previous version: 46.7; predict-the-training-mean: 44.9
 
 
 def test_outputs_have_the_columns_knime_writes(ref_dir):

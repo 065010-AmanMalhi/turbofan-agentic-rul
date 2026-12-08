@@ -4,8 +4,9 @@ agents/analyst.py
 Agent 3, Prognostics Analyst: carries out the method the Selector chose.
 
 Turbofan streams (z-score branch)
-- Reads the KNIME exports in knime_outputs/. If KNIME has not been run on this machine,
-  it runs the identical Python reference instead and says so.
+- Reads the KNIME exports in knime_outputs/, but only after the parity check
+  (tools/compare_knime.py -> results/knime_parity_<fd>.md) has passed. Otherwise it runs the
+  identical Python reference fresh and says so in the md.
 - Per test engine: state, health index (mean |z| vs its own state's normal), trend of the
   health index over the last 10 cycles, predicted RUL; health state:
   critical (RUL <= 15) / degrading (RUL <= 80 or health index > 3) / healthy.
@@ -28,7 +29,7 @@ import pandas as pd                       # noqa: E402
 
 from agents.llm import Review             # noqa: E402
 from config import (HEALTH_FLAG_Z, HEALTHY_CYCLES, INFORMATIVE_SENSORS, KNIME_OUT_DIR,  # noqa: E402
-                    REFERENCE_OUT_DIR, RUL_CAP, RUL_GROUND, RUL_MONITOR)
+                    REFERENCE_OUT_DIR, RESULTS_DIR, RUL_CAP, RUL_GROUND, RUL_MONITOR)
 from engine.bearing_analysis import analyse_bearings  # noqa: E402
 from engine.loaders import load_bearing_windows, load_cmapss  # noqa: E402
 from engine.zscore import health_index, state_baseline, state_zscores  # noqa: E402
@@ -43,19 +44,30 @@ OUTPUT_FILES = ["baseline.csv", "train_health.csv", "test_health.csv", "test_pre
 
 # ---------------------------------------------------------------- turbofan (z-score branch)
 def load_model_outputs(fd: str) -> tuple[dict, str]:
-    """Prefer KNIME's exports; otherwise use (and if needed create) the Python reference."""
+    """Use KNIME's exports if they passed the parity check; otherwise the Python reference."""
     name = fd.lower()
-    if all((KNIME_OUT_DIR / f"{name}_{f}").exists() for f in OUTPUT_FILES):
-        folder, source = KNIME_OUT_DIR, "KNIME workflow exports (knime_outputs/)"
+    parity = RESULTS_DIR / f"knime_parity_{name}.md"
+    have_knime = all((KNIME_OUT_DIR / f"{name}_{f}").exists() for f in OUTPUT_FILES)
+    passed = parity.exists() and "**Overall: PASS**" in parity.read_text(encoding="utf-8")
+    if have_knime and passed:
+        folder, source = KNIME_OUT_DIR, "KNIME workflow exports (knime_outputs/), parity check PASS"
     else:
-        folder, source = REFERENCE_OUT_DIR, "Python reference of the KNIME workflow (KNIME exports not found)"
-        if not all((folder / f"{name}_{f}").exists() for f in OUTPUT_FILES):
-            from reference_python.turbofan_reference import run
-            run(fd, folder)
+        reason = ("KNIME exports not found" if not have_knime
+                  else "KNIME exports present but the parity check has not passed")
+        folder, source = REFERENCE_OUT_DIR, f"Python reference of the KNIME workflow ({reason})"
+        from reference_python.turbofan_reference import run
+        run(fd, folder)                       # always fresh, so it reflects the current config
     tables = {f.replace(".csv", ""): pd.read_csv(folder / f"{name}_{f}") for f in OUTPUT_FILES}
     for t in tables.values():
         t.columns = [c.strip() for c in t.columns]
     return tables, source
+
+
+def train_label_mean(fd: str) -> float:
+    """Average capped RUL label over all training rows (the 'predict the average' baseline)."""
+    train = load_cmapss(fd, "train")
+    left = train.groupby("unit_number")["time_in_cycles"].transform("max") - train["time_in_cycles"]
+    return float(left.clip(upper=RUL_CAP).mean())
 
 
 def naive_detection(fd: str) -> dict:
@@ -88,8 +100,9 @@ def analyse_turbofan(fd: str, run_dir: Path) -> dict:
     err = units["predicted_rul"] - np.minimum(units["true_rul"], RUL_CAP)
     metrics = {"rmse_capped": float(np.sqrt((err ** 2).mean())), "mae_capped": float(err.abs().mean()),
                "rmse_raw": float(np.sqrt(((units["predicted_rul"] - units["true_rul"]) ** 2).mean())),
+               # baseline: predict the average training label for every engine
                "predict_mean_rmse": float(np.sqrt(((np.minimum(units["true_rul"], RUL_CAP)
-                                                     - np.minimum(units["true_rul"], RUL_CAP).mean()) ** 2).mean())),
+                                                     - train_label_mean(fd)) ** 2).mean())),
                "engines": int(len(units))}
     charts = _turbofan_charts(fd, t, units, run_dir)
     return {"kind": "turbofan", "fd": fd, "source": source, "units": units, "metrics": metrics,
@@ -176,7 +189,7 @@ Source of the model results: **{r['source']}**.
 | RMSE (true RUL capped at 125, standard practice) | **{m['rmse_capped']:.1f} cycles** |
 | MAE (capped) | {m['mae_capped']:.1f} cycles |
 | RMSE against uncapped truth | {m['rmse_raw']:.1f} cycles |
-| Predict-the-average baseline RMSE | {m['predict_mean_rmse']:.1f} cycles |
+| Baseline: predict the average training label for every engine | {m['predict_mean_rmse']:.1f} cycles |
 
 **Why operating states matter (training engines, flag = health index > 3)**
 

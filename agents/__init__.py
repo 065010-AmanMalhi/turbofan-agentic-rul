@@ -6,12 +6,14 @@ The four agents of the pipeline, in the order they run:
 3. analyst.py   Prognostics Analyst  - runs the chosen analysis (KNIME results / FFT branch)
 4. planner.py   Maintenance Planner  - decides an action per unit and sends work orders to n8n
 
-How every agent works (the same pattern in each file):
-  tools (plain Python, tested)  ->  numbers
-  decision model (Jev-style)    ->  proposed decision with probabilities
-  code guard (decision/rules)   ->  accept / override / send to a human
-  crewAI agent (LLM)            ->  reviews the evidence, can flag what it disagrees with
-  run_folder                    ->  writes NN_<agent>.md with all of the above
+What drives each agent's decision:
+  Profiler  tools (k-Means + silhouette, periodicity)                       + LLM reviewer comments
+  Selector  decision model "is it periodic?" (advisory, recorded) + binding code rule + LLM reviewer
+  Analyst   KNIME / FFT results + fixed health-state thresholds             + LLM reviewer comments
+  Planner   decision model per unit (binding) -> code guard (override / escalate)
+            -> LLM reviewer may send units to a person -> n8n carries out the actions
+Every agent writes NN_<agent>.md through run_folder; reviewer disagreements are listed in
+00_run_summary.md.
 """
 
 import os

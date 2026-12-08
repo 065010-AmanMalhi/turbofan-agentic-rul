@@ -1,4 +1,4 @@
-# Versions tested together (see results/test_run.txt). Python 3.11-3.13.
+# Versions tested together on Python 3.12 (Docker image) and 3.13 (see results/test_run.txt).
 numpy==2.5.3
 pandas==3.0.5
 scipy==1.18.1

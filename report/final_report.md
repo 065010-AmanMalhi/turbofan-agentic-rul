@@ -38,19 +38,21 @@ KNIME turbofan_health_rul.knwf: operating state -> per-state z-scores -> health 
 
 *[Figure 1: architecture diagram — insert `docs/screenshots/architecture.png`]*
 
-### 2.1 The pattern inside every agent
+### 2.1 How decisions were made
 
-Each agent followed the same four-step pattern, so that no decision rested on a language
-model alone:
+No decision rested on a language model alone. Evidence always came from tested Python
+tools (states, periodicity, z-scores, FFT features, remaining life). On top of that:
 
-1. **Tools:** tested Python functions computed the evidence (states, periodicity,
-   z-scores, FFT features, remaining life).
-2. **Decision model:** a Jev-style model returned a typed decision with probabilities
-   (a *noul* yes/no question or a *choice* among actions).
-3. **Code guard:** fixed rules accepted the decision, overrode it for safety, or sent it
-   to a person when confidence was below 0.70 or the decision was two levels away from the evidence.
-4. **crewAI reviewer:** an LLM agent with a role, goal and backstory read the evidence and the
-   proposed decisions, explained them, and could flag units for human review.
+- The **Method Selector** asked a Jev-style decision model a yes/no (*noul*) question, "is
+  this signal periodic?". The answer was recorded and compared with a fixed rule; the rule
+  was binding, and any disagreement was written into the agent's Markdown.
+- The **Maintenance Planner** asked the decision model to choose an action for every unit
+  (*choice* question). That choice was binding unless a **code guard** objected: a predicted
+  RUL of 15 cycles or less forced grounding; a chosen action with probability below 0.70,
+  or two severity levels away from the evidence, went to a person.
+- Every agent had a **crewAI reviewer** (an LLM agent with a role, goal and backstory) that
+  read the evidence and the decisions and explained them. The Planner's reviewer could send
+  individual units to a person; any reviewer's disagreement was listed in the run summary.
 
 ### 2.2 The four agents
 
@@ -61,13 +63,18 @@ model alone:
 | Prognostics Analyst | health state and remaining life per unit | KNIME exports (engines); FFT branch (bearings) | `03_prognostics_analyst.md` + charts |
 | Maintenance Planner | action per unit: log, monitor, schedule maintenance, ground engine, human review | Jev-style choice per unit (4 per request), guard, LLM review | `04_maintenance_planner.md`, `decisions.json`, n8n work orders |
 
+The Profiler and Analyst made their decisions with tools and fixed thresholds; the Selector's
+decision model was advisory; the Planner's decision model was binding within the guard.
+
 ### 2.3 Jev decision models
 
 TypeSafe's Jev is a closed, hosted model. Ollama (version 0.35 onwards) serves open
 decision models with the same interface (`POST /v1/systemone`, with noul, choice and score
 questions answered as probabilities). The project used the `tev1` model through that
 interface; the client validated every answer (option offered, probabilities between 0 and 1,
-summing to about 1). When the model was unavailable, the rules decided and the agent's Markdown said so.
+summing to about 1). The 0.70 threshold was applied to the probability of the chosen option.
+Ollama's own `confidence` field (1 − entropy / ln N) was recorded but not used as the
+threshold, because with four options a 90% choice scores only about 0.69 on it. When the model was unavailable, the rules decided and the agent's Markdown said so.
 
 ### 2.4 Automation (n8n)
 
@@ -155,17 +162,23 @@ invisible. For the bearings, healthy machines at a different load were reported 
 
 ### 5.2 Remaining useful life
 
-| Dataset | RMSE (capped) | MAE | R² | Predict-the-mean RMSE |
-|---|---|---|---|---|
-| FD002 | **16.6 cycles** | 12.5 | 0.85 | 42.9 |
-| FD001 | **16.5 cycles** | 12.1 | 0.83 | 40.1 |
+| Dataset | RMSE (capped) | MAE | R² | Predict the training mean | Previous version |
+|---|---|---|---|---|---|
+| FD002 | **16.6 cycles** | 12.5 | 0.85 | 44.9 | 46.7 |
+| FD001 | **16.5 cycles** | 12.1 | 0.83 | 41.9 | 59.0 |
 
-The previous version of the pipeline had an RMSE of 60.6 cycles on FD001 and labelled all
-100 engines as degraded, including in their first 40 healthy cycles.
+The previous version of the pipeline (measured with `tools/measure_previous_version.py`)
+estimated remaining life with a fixed formula and labelled all 100 FD001 test engines as
+degraded, as well as all 100 training engines during their first 40, healthy, cycles.
+Against uncapped truth the new model's RMSE was 28.3 (FD002) and 17.7 (FD001): FD002 has
+many test engines with more than 125 cycles left, which the capped model reports as "125 or more".
 
 *[Figure 3: health index over life and predicted vs true RUL — `results/sample_run/fd002_health_and_rul.png`]*
 
 ### 5.3 Actions
+
+*[Mode of the run quoted here: to be stated from `results/sample_run/00_run_summary.md`
+(decision model or rule fallback)]*
 
 Scored against NASA's true remaining life: 46 test engines were truly within 15 cycles of
 failure; none was left without action (27 grounded, the rest scheduled for maintenance or
@@ -173,7 +186,7 @@ sent for human review), and no engine with more than 80 cycles left was grounded
 faulty bearing recordings received an action and none of the 4 healthy ones did.
 
 A test with a deliberately reckless decision model, answering "log only" with 95%
-confidence for every unit, confirmed that the guard still grounded every engine predicted
+probability for every unit, confirmed that the guard still grounded every engine predicted
 to be within 15 cycles of failure.
 
 *[Figure 4: Telegram alert and work-order file — `docs/screenshots/`]*
@@ -183,7 +196,8 @@ to be within 15 cycles of failure.
 - One module per responsibility, each opening with a docstring that states its purpose, inputs and outputs.
 - Every threshold in one file (`config.py`) with the reason for its value.
 - The FFT explained line by line (Appendix A); the KNIME workflow annotated by part.
-- 37 automated tests, written before the code they test (Superpowers test-driven development).
+- Automated tests for every module (Superpowers test-driven development: in each task the
+  tests were written and seen to fail before the code was written; both were committed together).
 - Every run leaves a readable trail: one Markdown file per agent with the evidence, the
   decision, who made it (model or rule), what the guard changed and what the reviewer said.
 
@@ -201,6 +215,12 @@ before code, and a final code review (`docs/superpowers/reviews/`).
 - The decision and chat models were small local models; the guard and human review
   were therefore treated as essential, not optional.
 - Bearing loads were known from the recording; in service they would have to be measured.
+- CWRU has one healthy recording per load, so the healthy test windows came from the same
+  recording as the baseline windows (later in time, never overlapping). The 2.5% false-alarm
+  rate is therefore within-recording. CWRU healthy and faulty files were also recorded in
+  different sessions, which may make faults easier to separate than in service.
+- The Profiler's k-Means states were used as a check; the KNIME workflow and the analysis
+  used the altitude rule, which matched k-Means on 100% of rows for FD002.
 
 ## Appendix A: FFT code line by line
 

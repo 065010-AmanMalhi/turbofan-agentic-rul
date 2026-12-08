@@ -10,7 +10,9 @@ Function
 The rule (values in config.py)
 - FFT    if periodicity >= 0.25 AND at least 256 samples per window
 - z-score otherwise
-Measured on the real data: turbofan engines score 0.03 to 0.17, bearing vibration 0.29+.
+Measured on the real data (stream medians): turbofan engines 0.10 to 0.15, bearing vibration 0.70.
+Single engine sensor series can reach 0.35, which is why the Profiler passes the stream
+median, not one series, into this rule.
 """
 
 from dataclasses import dataclass

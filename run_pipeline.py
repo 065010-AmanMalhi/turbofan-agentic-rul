@@ -87,14 +87,16 @@ def run(offline: bool = False, use_llm: bool = True, runs_dir: Path = RUNS_DIR,
     fd2 = results.get("turbofan_FD002", {}).get("metrics", {})
     mode = "offline (rules only, nothing sent)" if offline else ("full" if use_llm else "no LLM reviews")
     reviews = {"Profiler": rev1, "Selector": rev2, "Analyst": rev3, "Planner": rev4}
+    disagreed = [f"{k} ({v.explanation[:150]})" for k, v in reviews.items() if v.source == "llm" and not v.agree]
     folder.write_md("00_run_summary.md", "Run summary", f"""
 - Mode: **{mode}**; decision model `{DECISION_MODEL}` at {OLLAMA_URL}
 - Methods chosen: {', '.join(f"{n} -> **{d['method']}**" for n, d in methods.items())}
 - FD002 remaining-life error (RMSE, capped): **{fd2.get('rmse_capped', float('nan')):.1f} cycles** on {fd2.get('engines', 0)} test engines
 - Truly critical engines (true RUL <= 15): {scores.get('engines_truly_critical')}; grounded: {scores.get('critical_grounded')}; missed: {scores.get('critical_missed')}
 - Faulty bearings actioned: {scores.get('faulty_bearings_actioned')} of {scores.get('faulty_bearings')}; healthy bearings actioned: {scores.get('healthy_bearings_actioned')}
-- n8n: {'sent' if n8n.get('sent') else 'not sent'} ({n8n.get('detail', '')[:120]})
+- n8n: {n8n.get('detail', '')[:160] if not n8n.get('sent') else 'sent: ' + n8n.get('detail', '')[:150]}
 - LLM reviews: {', '.join(f'{k}: {v.source}' for k, v in reviews.items())}
+- Reviewers who disagreed (a person should read their md): {'; '.join(disagreed) or 'none'}
 - Duration: {time.time() - started:.0f} s
 
 Files: 01_sensor_profiler.md, 02_method_selector.md, 03_prognostics_analyst.md,

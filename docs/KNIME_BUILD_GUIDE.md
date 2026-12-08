@@ -100,34 +100,36 @@ If D7 names columns like `sensor_2+z`, open D7 and change the column-name option
 | E4 | **Joiner** | `Attach max cycle` | E1 top (top), E3 (bottom) | Join on `unit_number`. Include `max_cycle` from the bottom. |
 | E5 | **Math Formula** | `RUL label (cap 125)` | E4 | Expression: `min($max_cycle$ - $time_in_cycles$, 125)` · Append column `RUL` |
 
-## Part F: Train and test the Random Forest (8 nodes)
+## Part F: Train and test the Random Forest (7 nodes)
 
 | # | Node | Name it | Connect from | Settings |
 |---|---|---|---|---|
-| F1 | **Random Forest Learner (Regression)** | `Train RUL model` | E5 | **Target:** `RUL`. **Features: include only** the 14 sensor columns and `time_in_cycles` (exclude `unit_number`, `state`, `split`, `max_cycle`, `health_index`, `RUL`). **Number of models:** `200`. **Attribute sampling:** Square root. Tick **Use static random seed**: `42`. |
+| F1 | **Random Forest Learner (Regression)** | `Train RUL model` | E5 | **Target column:** `RUL`. **Attribute selection: include only** the 14 sensor columns and `time_in_cycles` (exclude `unit_number`, `state`, `split`, `max_cycle`, `health_index`, `RUL`). **Number of models:** `200`. Tick **Use static random seed** and type `42`. Leave everything else at its default (this node already picks a square-root share of the columns for each split, the same as the Python reference). |
 | F2 | **GroupBy** | `Last cycle per engine (test)` | E1 bottom | Same as E2 (group `unit_number`, max `time_in_cycles`, keep original name). |
 | F3 | **Joiner** | `Keep last cycle (test)` | E1 bottom (top), F2 (bottom) | Join on `unit_number` = `unit_number` AND `time_in_cycles` = `time_in_cycles`. Inner join. |
-| F4 | **Random Forest Predictor (Regression)** | `Predict RUL` | F1 (model port, square) and F3 (data) | Default settings. Output column `RUL (Prediction)`. |
+| F4 | **Random Forest Predictor (Regression)** | `Predict RUL` | F1 (model port, square) and F3 (data) | Tick **Change prediction column name** and type `predicted_rul`. Leave the rest default. |
 | F5 | **Joiner** | `Attach true RUL` | F4 (top), A3 (bottom) | Join on `unit_number`. Include `true_rul` from the bottom. |
 | F6 | **Math Formula** | `Capped truth` | F5 | Expression: `min($true_rul$, 125)` · Append column `true_rul_capped` |
-| F7 | **Column Renamer** | `predicted_rul` | F6 | `RUL (Prediction)` → `predicted_rul` |
-| F8 | **Numeric Scorer** | `Accuracy (RMSE)` | F7 | Reference column `true_rul_capped`, predicted column `predicted_rul`. |
+| F7 | **Numeric Scorer** | `Accuracy (RMSE)` | F6 | Reference column `true_rul_capped`, predicted column `predicted_rul`. |
 
-Open F8's output: the RMSE should be about **15 to 19** (the Python reference gets 16.6).
+If F4 has no "Change prediction column name" box, add a **Column Renamer** after F6 that renames
+the prediction column (whatever it is called, e.g. `Prediction (RUL)`) to `predicted_rul`.
+
+Open F7's output: the RMSE should be about **15 to 19** (the Python reference gets 16.6).
 
 ## Part G: Export for the agents (5 writers + 3 column filters)
 
 Create the folder `<PROJECT>\knime_outputs` first (in File Explorer, right-click → New → Folder).
-For every **CSV Writer**: tick **Write column header**, leave "write row ID" **unticked**,
-and set "if file exists" to **overwrite**.
+For every **CSV Writer**: tick **Write column header**, leave "write row ID" **unticked**
+(except G5, see below), and set "if file exists" to **overwrite**.
 
 | # | Node | Connect from | Keep columns (Column Filter before the writer) | File |
 |---|---|---|---|---|
 | G1 | **CSV Writer** | C4 | (all four: state, sensor, mean, std) | `<PROJECT>\knime_outputs\fd002_baseline.csv` |
 | G2 | **Column Filter** + **CSV Writer** | E1 top | `unit_number, time_in_cycles, state, health_index` | `...\fd002_train_health.csv` |
 | G3 | **Column Filter** + **CSV Writer** | E1 bottom | `unit_number, time_in_cycles, state, health_index` | `...\fd002_test_health.csv` |
-| G4 | **Column Filter** + **CSV Writer** | F7 | `unit_number, time_in_cycles, state, health_index, predicted_rul, true_rul, true_rul_capped` | `...\fd002_test_predictions.csv` |
-| G5 | **CSV Writer** | F8 | (all) | `...\fd002_metrics.csv` |
+| G4 | **Column Filter** + **CSV Writer** | F6 | `unit_number, time_in_cycles, state, health_index, predicted_rul, true_rul, true_rul_capped` | `...\fd002_test_predictions.csv` |
+| G5 | **CSV Writer** | F7 | (all) · **tick "write row ID"** here: the metric names (R², RMSE, ...) are the row IDs | `...\fd002_metrics.csv` |
 
 Press **Shift + F7** to run everything. All nodes should be green.
 
@@ -137,9 +139,10 @@ Press **Shift + F7** to run everything. All nodes should be green.
    part with its title: "A Read data", "B Operating state", "C Healthy baseline per state",
    "D z-scores and health index", "E Training label", "F Random Forest RUL", "G Export".
 2. Save (Ctrl+S).
-3. **File → Export KNIME Workflow...** → choose this workflow → tick **Exclude data**
+3. Create the folder `<PROJECT>\knime` (File Explorer → right-click → New → Folder).
+   Then **File → Export KNIME Workflow...** → choose this workflow → tick **Exclude data**
    (keeps the file small) → save as `<PROJECT>\knime\turbofan_health_rul.knwf`.
-4. Take screenshots of the whole workflow and of F8's RMSE output, and save them into
+4. Take screenshots of the whole workflow and of F7's RMSE output, and save them into
    `<PROJECT>\docs\screenshots\` (the report uses them).
 
 ## Part I: Check it
@@ -160,10 +163,12 @@ If something says FAIL, send the output to Claude; the message names the exact t
 
 - **B:** a state is a flight condition. Two engines at different altitudes read different
   sensor values even when both are healthy.
+- **Standard deviation:** KNIME's GroupBy "Standard deviation" is the sample version
+  (divide by n − 1), the same as pandas. The parity check allows 0.1% difference.
 - **C:** "healthy" = the first 30 cycles of every training engine (engines start healthy).
   A mean and standard deviation are learned for each state and sensor pair (84 pairs).
 - **D:** z = (reading − healthy mean of its state) / healthy std of its state. The health
-  index is the average |z| over the 14 sensors: about 0.7 when healthy, rising above 3 near failure.
+  index is the average |z| over the 14 sensors: about 0.8 when healthy, rising above 3 near failure.
 - **E:** the training answer is "cycles left until this engine failed", capped at 125,
   because early in life the remaining life cannot be told apart from new.
 - **F:** a Random Forest of 200 regression trees learns RUL from the 14 z-scores and the

@@ -22,7 +22,8 @@ def test_router_is_one_connected_chain_ending_in_a_reply():
     hook = wf["nodes"][0]["parameters"]
     assert hook["path"] == "turbofan-action" and hook["responseMode"] == "responseNode"
     telegram = next(n for n in wf["nodes"] if n["name"] == "Telegram alert")
-    assert telegram["onError"] == "continueRegularOutput"      # no Telegram set up -> run still completes
+    assert telegram["onError"] == "continueRegularOutput"      # Telegram failing never stops the reply
+    assert telegram["disabled"] is True                        # activates even before a bot exists
 
 
 def test_trigger_calls_our_api_container():
@@ -37,9 +38,9 @@ def test_work_order_code_runs_on_a_real_payload(tmp_path):
     payload = {"body": {"run_id": "2026-12-09_10-00-00", "counts": {"ground_engine": 1, "monitor": 1},
                         "work_orders": [
                             {"stream": "turbofan_FD002", "unit": "u7", "final_action": "monitor", "confidence": 0.8,
-                             "source": "decision_model", "guard": "accepted", "predicted_rul_cycles": 70, "health_index": 1.2},
+                             "probability": 0.8, "source": "decision_model", "guard": "accepted", "predicted_rul_cycles": 70, "health_index": 1.2},
                             {"stream": "turbofan_FD002", "unit": "u9", "final_action": "ground_engine", "confidence": 1.0,
-                             "source": "rule_fallback", "guard": "accepted", "predicted_rul_cycles": 5, "health_index": 4.1}]}}
+                             "probability": 1.0, "source": "rule_fallback", "guard": "accepted", "predicted_rul_cycles": 5, "health_index": 4.1}]}}
     script = tmp_path / "run.js"
     script.write_text(
         "const $input = { first: () => ({ json: %s }) };\n"
@@ -52,3 +53,13 @@ def test_work_order_code_runs_on_a_real_payload(tmp_path):
     assert "Ground now (1): u9" in result["json"]["telegram_text"]
     lines = result["text"].splitlines()
     assert "| WO-2026-12-09_10-00-00-001 | turbofan_FD002 | u9 | ground_engine |" in lines[6]   # most urgent first
+
+
+@pytest.mark.skipif(shutil.which("node") is None, reason="Node.js not installed")
+def test_run_id_cannot_escape_the_folder(tmp_path):
+    code = next(n for n in load("n8n_action_router.json")["nodes"] if n["name"] == "Build work orders")
+    script = tmp_path / "run.js"
+    script.write_text("const $input = { first: () => ({ json: {body: {run_id: '../../etc/x', work_orders: []}} }) };\n"
+                      "const out = (function(){ %s })(); console.log(out[0].json.file_path);" % code["parameters"]["jsCode"])
+    path = subprocess.run(["node", str(script)], capture_output=True, text=True, check=True).stdout.strip()
+    assert path == "/files/work_orders_______etc_x.md"

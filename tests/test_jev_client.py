@@ -15,7 +15,7 @@ def test_choice_answer_is_parsed(systemone):
     client = DecisionClient(srv.url, "tev1")
     ans = client.ask({"rul": 70}, {"action": choice("What to do?", {"log_only": "a", "monitor": "b",
                                                                      "ground_engine": "c"})})
-    assert ans["action"].value == "monitor" and ans["action"].confidence == pytest.approx(0.8)
+    assert ans["action"].value == "monitor" and ans["action"].probability == pytest.approx(0.8)
     assert srv.requests[0]["questions"]["action"]["type"] == "choice"
 
 
@@ -55,3 +55,20 @@ def test_guard_overrides_unsafe_or_unsure_choices():
     assert guard_action("monitor", 0.55, rul=70, hi=1.0)[0] == "human_review"     # low confidence
     assert guard_action("ground_engine", 0.9, rul=120, hi=0.5)[0] == "human_review"   # inconsistent
     assert guard_action("monitor", 0.9, rul=70, hi=1.0)[0] == "monitor"           # accepted
+
+
+def test_guard_uses_probability_not_ollama_concentration(systemone):
+    # 0.90 on one of 4 options: Ollama's entropy-based confidence is about 0.69, but the
+    # chosen option's probability (0.90) is what must be compared with the 0.70 threshold.
+    probs = {"log_only": 0.02, "monitor": 0.90, "schedule_maintenance": 0.05, "ground_engine": 0.03}
+    srv = systemone(lambda n, q: {"type": "choice", "choice": "monitor", "probabilities": probs, "confidence": 0.69})
+    opts = {k: k for k in probs}
+    ans = DecisionClient(srv.url, "tev1").ask("s", {"a": choice("x", opts)})["a"]
+    assert ans.probability == pytest.approx(0.90) and ans.concentration == pytest.approx(0.69)
+    assert guard_action(ans.value, ans.probability, rul=70, hi=1.0)[0] == "monitor"
+
+
+def test_choice_without_probability_for_the_pick_is_rejected(systemone):
+    srv = systemone(lambda n, q: {"type": "choice", "choice": "monitor", "probabilities": {"log_only": 1.0}})
+    with pytest.raises(DecisionError):
+        DecisionClient(srv.url, "tev1").ask("s", {"a": choice("x", {"log_only": "a", "monitor": "b"})})
