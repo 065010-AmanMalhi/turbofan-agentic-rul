@@ -1,8 +1,15 @@
-# Containers for THIS project only. Names and ports are deliberately different from the
-# defaults so they cannot clash with another group's Ollama or n8n on the shared college PC.
-#   Ollama : http://localhost:11435   (container turbofan-ollama)
-#   n8n    : http://localhost:5680    (container turbofan-n8n)
-# Start:  docker compose -p turbofan up -d        Stop:  docker compose -p turbofan down
+# Containers for THIS project only. The college PC is shared, so names, ports and storage
+# are all prefixed "turbofan" and the ports are NOT the defaults (no clash with anyone's
+# Ollama on 11434 or n8n on 5678).
+#
+#   http://localhost:5680    n8n            (container turbofan-n8n)
+#   http://localhost:11435   Ollama         (container turbofan-ollama)
+#   http://localhost:8765    pipeline API   (container turbofan-api, runs our Python code)
+#
+# Start:  docker compose up -d --build        Stop:  docker compose down
+# (`docker compose down` only removes containers of this project; volumes are kept.)
+name: turbofan
+
 services:
   ollama:
     image: ollama/ollama:latest
@@ -19,20 +26,30 @@ services:
     ports:
       - "5680:5678"
     environment:
-      - N8N_HOST=localhost
-      - N8N_PORT=5678
-      - N8N_PROTOCOL=http
       - WEBHOOK_URL=http://localhost:5680/
       - GENERIC_TIMEZONE=Asia/Kolkata
       - TZ=Asia/Kolkata
-      # n8n may only read/write files inside /files (mapped to ./maintenance below)
+      # n8n may only write files inside /files, which is the project's maintenance/ folder
       - N8N_RESTRICT_FILE_ACCESS_TO=/files
     volumes:
       - turbofan_n8n:/home/node/.n8n
       - ./maintenance:/files
-    extra_hosts:
-      # lets n8n reach the project's Python API running on the PC itself
-      - "host.docker.internal:host-gateway"
+    restart: unless-stopped
+
+  api:
+    build: .
+    container_name: turbofan-api
+    ports:
+      - "8765:8765"
+    environment:
+      # inside Docker the services find each other by name
+      - OLLAMA_URL=http://ollama:11434
+      - N8N_ACTION_WEBHOOK=http://n8n:5678/webhook/turbofan-action
+    volumes:
+      - ./:/app
+    depends_on:
+      - ollama
+      - n8n
     restart: unless-stopped
 
 volumes:

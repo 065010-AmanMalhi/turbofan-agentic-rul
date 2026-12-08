@@ -1,0 +1,103 @@
+{
+  "rul": {
+    "FD002": {
+      "rmse_capped": 16.593953171359797,
+      "mae_capped": 12.455250965250965,
+      "r2_capped": 0.8506551072197047,
+      "rmse_raw": 28.285549880572095,
+      "engines": 259
+    },
+    "FD001": {
+      "rmse_capped": 16.486407499816327,
+      "mae_capped": 12.13125,
+      "r2_capped": 0.8307446708710401,
+      "rmse_raw": 17.67172691759354,
+      "engines": 100
+    }
+  },
+  "engine_states_effect": {
+    "FD002": {
+      "states ignored": {
+        "healthy_flagged": 0.0,
+        "near_failure_flagged": 0.0
+      },
+      "per state": {
+        "healthy_flagged": 0.0,
+        "near_failure_flagged": 0.5898601398601399
+      }
+    },
+    "FD001": {
+      "states ignored": {
+        "healthy_flagged": 0.0,
+        "near_failure_flagged": 0.9045454545454545
+      },
+      "per state": {
+        "healthy_flagged": 0.0,
+        "near_failure_flagged": 0.9045454545454545
+      }
+    }
+  },
+  "bearing_states_effect": {
+    "per_state": {
+      "healthy_flagged": 0.025,
+      "faulty_flagged": 1.0
+    },
+    "states_ignored": {
+      "healthy_flagged": 0.7625,
+      "faulty_flagged": 1.0
+    },
+    "healthy_test_windows": 80,
+    "faulty_windows": 360
+  },
+  "profiles": [
+    {
+      "name": "turbofan_FD002",
+      "kind": "turbofan",
+      "dataset": "FD002",
+      "sampling": "1 reading per flight cycle",
+      "units": 260,
+      "rows": 53759,
+      "window": 199,
+      "states": 6,
+      "state_source": "k-Means on 3 operating settings, k chosen by silhouette",
+      "state_rule_match": 1.0,
+      "periodicity": 0.14987991453390598,
+      "periodicity_max": 0.28773103800292427
+    },
+    {
+      "name": "turbofan_FD001",
+      "kind": "turbofan",
+      "dataset": "FD001",
+      "sampling": "1 reading per flight cycle",
+      "units": 100,
+      "rows": 20631,
+      "window": 199,
+      "states": 1,
+      "state_source": "k-Means on 3 operating settings, k chosen by silhouette",
+      "state_rule_match": 1.0,
+      "periodicity": 0.09814849878285918,
+      "periodicity_max": 0.35111301368556014
+    },
+    {
+      "name": "bearing_CWRU",
+      "kind": "bearing",
+      "dataset": "CWRU 48 kHz drive end",
+      "sampling": "48,000 samples per second",
+      "units": 28,
+      "rows": 520,
+      "window": 4096,
+      "states": 4,
+      "state_source": "motor load recorded with each file (0-3 hp)",
+      "state_rule_match": 1.0,
+      "periodicity": 0.7021333275114308,
+      "periodicity_max": 0.9110672652815515
+    }
+  ],
+  "previous_version": {
+    "note": "Aman Malhi's first pipeline (commit 057ecea), measured 2026-12-08",
+    "fd001_rul_rmse": 60.6,
+    "fd001_engines_labelled_degraded": "100/100",
+    "fd001_first_40_cycles_labelled_degraded": "100/100",
+    "fd002_engines_never_alerted_under_prompt_rule": "260/260"
+  }
+}
