@@ -1,27 +1,40 @@
+# Containers for THIS project only. Names and ports are deliberately different from the
+# defaults so they cannot clash with another group's Ollama or n8n on the shared college PC.
+#   Ollama : http://localhost:11435   (container turbofan-ollama)
+#   n8n    : http://localhost:5680    (container turbofan-n8n)
+# Start:  docker compose -p turbofan up -d        Stop:  docker compose -p turbofan down
 services:
   ollama:
     image: ollama/ollama:latest
-    container_name: sensor-ollama
+    container_name: turbofan-ollama
     ports:
-      - "11434:11434"
+      - "11435:11434"
     volumes:
-      - ollama_data:/root/.ollama
+      - turbofan_ollama:/root/.ollama
     restart: unless-stopped
 
   n8n:
     image: docker.n8n.io/n8nio/n8n:latest
-    container_name: sensor-n8n
+    container_name: turbofan-n8n
     ports:
-      - "5678:5678"
+      - "5680:5678"
     environment:
       - N8N_HOST=localhost
       - N8N_PORT=5678
       - N8N_PROTOCOL=http
-      - WEBHOOK_URL=http://localhost:5678/
+      - WEBHOOK_URL=http://localhost:5680/
+      - GENERIC_TIMEZONE=Asia/Kolkata
+      - TZ=Asia/Kolkata
+      # n8n may only read/write files inside /files (mapped to ./maintenance below)
+      - N8N_RESTRICT_FILE_ACCESS_TO=/files
     volumes:
-      - n8n_data:/home/node/.n8n
+      - turbofan_n8n:/home/node/.n8n
+      - ./maintenance:/files
+    extra_hosts:
+      # lets n8n reach the project's Python API running on the PC itself
+      - "host.docker.internal:host-gateway"
     restart: unless-stopped
 
 volumes:
-  ollama_data:
-  n8n_data:
+  turbofan_ollama:
+  turbofan_n8n:

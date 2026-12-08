@@ -62,8 +62,24 @@ RUL_SCHEDULE = 40            # plan a shop visit
 RUL_MONITOR = 80             # watch more closely
 
 # ---------------------------------------------------------------- local services
-OLLAMA_URL = "http://localhost:11434"
-DECISION_MODEL = "tev1"            # Jev-style decision model served by Ollama (/v1/systemone)
-CHAT_MODEL = "qwen2.5:3b"          # small chat model the crewAI agents reason with
-N8N_ACTION_WEBHOOK = "http://localhost:5678/webhook/turbofan-action"
+# The college PC is shared with other groups, so this project uses its OWN containers on
+# NON-default ports (docker-compose.yml): Ollama on 11435, n8n on 5680. That way it never
+# talks to another group's Ollama or n8n by accident. Each value can be overridden with an
+# environment variable of the same name (or a line in the .env file).
+import os  # noqa: E402
+
+def _setting(name: str, default: str) -> str:
+    """Read a setting from the environment / .env file, falling back to the default."""
+    env_file = ROOT / ".env"
+    if env_file.exists():
+        for line in env_file.read_text(encoding="utf-8").splitlines():
+            key, _, value = line.partition("=")
+            if key.strip() == name and value.strip():
+                return os.environ.get(name, value.strip())
+    return os.environ.get(name, default)
+
+OLLAMA_URL = _setting("OLLAMA_URL", "http://localhost:11435")
+DECISION_MODEL = _setting("DECISION_MODEL", "tev1")   # Jev-style decision model (/v1/systemone)
+CHAT_MODEL = _setting("CHAT_MODEL", "qwen2.5:3b")     # small chat model the crewAI agents reason with
+N8N_ACTION_WEBHOOK = _setting("N8N_ACTION_WEBHOOK", "http://localhost:5680/webhook/turbofan-action")
 HTTP_TIMEOUT = 60                  # seconds; every network call uses a timeout
