@@ -128,3 +128,24 @@ reported as "125+"; CWRU faults are machined, not natural wear; the decision mod
 small local models, so the guard and human review matter. Bearing healthy test windows come
 from the same recording as the baseline windows (CWRU has one healthy recording per load), and
 CWRU healthy and faulty files were recorded in different sessions.
+
+## New numbers to quote (report Section 5)
+
+**Q. What would have happened without the guard?** Scored against NASA's truth, the decision model
+alone would have left 2 engines within 15 cycles of failure without action: u103 (model said
+"monitor" at 0.46, 9 cycles predicted, 8 true) and u111 ("monitor" at 0.58, 9 true). The guard
+grounded u103 and sent u111 to a person. Final: 0 of 46 left without action.
+
+**Q. How early does it warn?** At a watch level of 1.5 (5-cycle mean health index), all 260
+training engines were warned, median 47 cycles before failure, 90% at least 28 cycles before, and
+none in its first 60 cycles. With states ignored, 1 of 260 was ever warned.
+
+**Q. Which sensors matter?** After the cycle count (0.21), the state z-scores of sensor 11 (0.19),
+sensor 4 (0.14) and sensor 15 (0.12).
+
+**Q. Business value?** With assumed costs (failure ₹15 cr, grounding ₹60 lakh, shop visit ₹25 lakh,
+review ₹50,000): run-to-failure about ₹690 cr, servicing every engine about ₹65 cr, this system about
+₹24 cr for the 259 test engines. The numbers are assumptions; the ranking is the point.
+
+**Q. Can I see the run?** Open `results/real_run_2026-12-10/dashboard.html`: headline numbers, every
+agent's Markdown, every unit's decision (search "u103"), and all figures.

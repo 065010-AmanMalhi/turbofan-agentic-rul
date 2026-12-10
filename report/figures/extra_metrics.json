@@ -1,0 +1,70 @@
+{
+  "rmse_capped_fd002": 16.59,
+  "share_within_15_cycles": 0.672,
+  "lead_time": {
+    "watch_1.5": {
+      "warned": 260,
+      "median_cycles": 47.0,
+      "p10_cycles": 28.0,
+      "alarm_in_first_60_cycles": 0,
+      "states_ignored_warned": 1,
+      "engines": 260
+    },
+    "flag_3": {
+      "warned": 192,
+      "median_cycles": 10.5,
+      "p10_cycles": 1.0,
+      "alarm_in_first_60_cycles": 0,
+      "states_ignored_warned": 0,
+      "engines": 260
+    }
+  },
+  "feature_importance": {
+    "time_in_cycles": 0.213,
+    "sensor_11": 0.19,
+    "sensor_4": 0.136,
+    "sensor_15": 0.121,
+    "sensor_17": 0.058,
+    "sensor_2": 0.048,
+    "sensor_3": 0.043,
+    "sensor_8": 0.041,
+    "sensor_9": 0.032,
+    "sensor_13": 0.031,
+    "sensor_14": 0.025,
+    "sensor_12": 0.021,
+    "sensor_7": 0.016,
+    "sensor_21": 0.013,
+    "sensor_20": 0.013
+  },
+  "periodicity_median": {
+    "engine_series": 0.14,
+    "bearing_windows": 0.719
+  },
+  "decisions": {
+    "model_alone": {
+      "critical_without_action": 2,
+      "grounded_over_80": 0,
+      "critical_grounded": 25
+    },
+    "model_plus_guard": {
+      "critical_without_action": 0,
+      "grounded_over_80": 0,
+      "critical_grounded": 24
+    },
+    "changed_by_guard": 25,
+    "human_review": 22
+  },
+  "cost_crore": {
+    "run to failure (no monitoring)": 690.0,
+    "service every engine (time-based)": 64.8,
+    "this system": 23.7
+  },
+  "cost_assumptions_lakh": {
+    "in_service_failure": 1500.0,
+    "ground_engine": 60.0,
+    "schedule_maintenance": 25.0,
+    "human_review": 0.5,
+    "monitor": 0.1,
+    "log_only": 0.0
+  }
+}

@@ -25,6 +25,20 @@ reading only against healthy readings from the same state.
 | Method chosen | engines → **z-score** (stream median periodicity 0.10 to 0.15); bearings → **FFT** (median 0.70) |
 | Actions vs NASA's true RUL (rule mode) | 46 truly critical engines, **0 missed** (27 grounded, rest to the shop) |
 
+## Results at a glance
+
+| | |
+|---|---|
+| Remaining-life error (FD002, 259 unseen engines) | **16.6 cycles RMSE** (naive baseline 44.9, previous version 46.7) |
+| Engines within 15 cycles of failure left without action (real run) | **0 of 46** (the decision model alone would have left 2) |
+| Early warning (watch level) | **all 260 engines, median 47 cycles before failure**, no alarm in early life |
+| Effect of modelling operating states | engines: near-failure flagged 0% → 59%; bearings: false alarms 76% → 2.5% |
+| Real run on the college PC | 287 units decided by `tev1`, 25 changed by the guard, 167 work orders filed by n8n |
+
+- **Report:** [`report/Turbofan_Agentic_Health_Monitoring_Report.pdf`](report/Turbofan_Agentic_Health_Monitoring_Report.pdf) (15 figures)
+- **Interactive dashboard of the real run:** [`results/real_run_2026-12-10/dashboard.html`](results/real_run_2026-12-10/dashboard.html) (download and open in a browser)
+- **Rebuild figures / dashboard / PDF:** `python tools/make_report_figures.py`, `python tools/build_dashboard.py`, `python tools/build_report.py`
+
 ## How it fits together
 
 ```
@@ -63,7 +77,7 @@ Any reviewer who disagrees is listed in `00_run_summary.md`.
 | `runs/` | one folder per run (md files, charts, decisions.json) |
 | `results/` | numbers quoted in the report; `real_run_2026-12-10/` = the submitted full run on the college PC; `sample_run/` = an offline run |
 | `docs/` | KNIME build guide, FFT line by line, viva notes, setup guide, Superpowers design/plan/review |
-| `tests/` | 40 automated tests |
+| `tests/` | 43 automated tests |
 
 ## Run it
 
