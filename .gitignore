@@ -18,3 +18,4 @@ ollama_models/
 ollama_app/
 .crewai_local/
 ollama_app.zip
+.ollama_home/
