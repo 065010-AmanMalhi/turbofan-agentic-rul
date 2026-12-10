@@ -38,11 +38,11 @@ def main() -> None:
     ax.axis("off")
     box(ax, 0.2, 5.1, 2.6, 1.8, "Sensor data", ["NASA C-MAPSS FD002 / FD001", "(1 reading per flight)",
                                                  "CWRU bearings", "(48,000 readings per second)"], "data")
-    box(ax, 0.2, 2.4, 2.6, 2.3, "KNIME workflow", ["state = round(altitude)", "baseline per state",
-                                                    "z-scores, health index", "Random Forest RUL",
-                                                    "-> knime_outputs/*.csv"], "engine")
+    box(ax, 0.2, 2.4, 2.6, 2.3, "Modelling engine", ["scikit-learn + pandas", "state = round(altitude)",
+                                                    "z-scores per state, health index", "Random Forest RUL",
+                                                    "(KNIME version: build guide)"], "engine")
     box(ax, 0.2, 0.3, 2.6, 1.7, "Python tools", ["k-Means + silhouette", "periodicity score",
-                                                  "SciPy FFT features", "Python copy of KNIME (parity)"], "engine")
+                                                  "SciPy FFT features", "KNIME parity checker"], "engine")
     agents = [("1 Sensor Profiler", ["states, periodicity", "01_sensor_profiler.md"]),
               ("2 Method Selector", ["z-score or FFT", "Jev noul + binding rule", "02_method_selector.md"]),
               ("3 Prognostics Analyst", ["health state, RUL", "03_prognostics_analyst.md"]),
@@ -57,7 +57,7 @@ def main() -> None:
                                                      "qwen2.5:3b: crewAI reasoning"], "auto")
     box(ax, 7.9, 0.3, 3.9, 2.4, "n8n", ["Schedule / Run now -> POST /run (api.py)",
                                         "Webhook <- Planner work orders",
-                                        "-> work-order file (maintenance/)", "-> Telegram alert",
+                                        "-> work-order file (maintenance/)", "-> Telegram alert (optional)",
                                         "-> reply recorded in 04 md"], "auto")
     arrow(ax, 2.8, 6.2, 3.7, 6.2)
     arrow(ax, 2.8, 3.25, 3.7, 3.25)

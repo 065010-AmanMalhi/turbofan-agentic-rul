@@ -31,10 +31,10 @@ reading only against healthy readings from the same state.
 n8n (daily or "run now")  --POST /run-->  api.py  -->  run_pipeline.py
    1 Sensor Profiler      states (k-Means + silhouette), periodicity      -> 01_sensor_profiler.md
    2 Method Selector      Jev-style "is it periodic?" + code rule         -> 02_method_selector.md
-   3 Prognostics Analyst  engines: KNIME results; bearings: SciPy FFT     -> 03_prognostics_analyst.md
+   3 Prognostics Analyst  engines: scikit-learn engine; bearings: SciPy FFT -> 03_prognostics_analyst.md
    4 Maintenance Planner  Jev-style action per unit + safety guard       -> 04_maintenance_planner.md
-                          --POST work orders--> n8n: work-order file + Telegram alert
-KNIME (turbofan_health_rul.knwf): states -> per-state z-scores -> health index -> Random Forest RUL -> CSVs
+                          --POST work orders--> n8n: work-order file (+ optional Telegram alert)
+Engine: states -> per-state z-scores -> health index -> Random Forest RUL (KNIME version: docs/KNIME_BUILD_GUIDE.md)
 ```
 
 What each agent does with its decision:
@@ -43,7 +43,7 @@ What each agent does with its decision:
 |---|---|---|
 | Sensor Profiler | number of operating states | k-Means + silhouette (tool); LLM reviewer comments |
 | Method Selector | z-score or FFT | decision model asks "is it periodic?" (recorded, advisory); the code rule is binding; LLM reviewer comments |
-| Prognostics Analyst | health state, remaining life | KNIME / FFT results + fixed thresholds; LLM reviewer comments |
+| Prognostics Analyst | health state, remaining life | engine / FFT results + fixed thresholds; LLM reviewer comments |
 | Maintenance Planner | action per unit | decision model proposes (binding unless the guard objects) → safety guard → LLM reviewer can send units to a person → n8n acts |
 
 Any reviewer who disagrees is listed in `00_run_summary.md`.
@@ -54,15 +54,14 @@ Any reviewer who disagrees is listed in `00_run_summary.md`.
 |---|---|
 | `config.py` | every threshold and path, with the reason for each |
 | `engine/` | analysis tools: loaders, profiling, method rule, states, z-scores, FFT, bearing branch |
-| `knime/` | `turbofan_health_rul.knwf` (the KNIME workflow) |
-| `knime_outputs/` | CSVs exported by KNIME, read by the agents |
-| `reference_python/` | Python copy of the KNIME workflow, used to verify it |
+| `reference_python/` | the modelling engine (scikit-learn): states, per-state z-scores, health index, Random Forest RUL |
+| `knime_outputs/` | where a KNIME build of the same engine would export its CSVs (used only if the parity check passes) |
 | `decision/` | Jev-style decision client and the guard rules |
 | `agents/` | the four agents, the LLM reviewer and the run folder writer |
 | `automation/` | the two n8n workflows |
 | `run_pipeline.py`, `api.py` | run once from the command line, or from n8n over HTTP |
 | `runs/` | one folder per run (md files, charts, decisions.json) |
-| `results/` | numbers quoted in the report, the KNIME parity check, a sample run |
+| `results/` | numbers quoted in the report; `real_run_2026-12-10/` = the submitted full run on the college PC; `sample_run/` = an offline run |
 | `docs/` | KNIME build guide, FFT line by line, viva notes, setup guide, Superpowers design/plan/review |
 | `tests/` | 40 automated tests |
 
@@ -70,16 +69,21 @@ Any reviewer who disagrees is listed in `00_run_summary.md`.
 
 Full step-by-step instructions: [`docs/SETUP_GUIDE.md`](docs/SETUP_GUIDE.md).
 
-```bash
-docker compose up -d --build                      # our own Ollama (11435), n8n (5680), API (8765)
-docker exec turbofan-ollama ollama pull tev1       # Jev-style decision model
-docker exec turbofan-ollama ollama pull qwen2.5:3b # chat model for the crewAI agents
-docker exec turbofan-api python run_pipeline.py    # one full run -> runs/<timestamp>/
-docker exec turbofan-api python -m pytest -q       # tests
+**Shared college PC (Windows + Ubuntu/WSL, how the submitted run was made):**
+
+```
+copy college_pc.env .env
+tools\setup_python.cmd                  # Python packages in .venv inside the folder
+tools\start_ollama.cmd                  # our own portable Ollama on 11435, low priority
+tools\ollama.cmd pull tev1              # Jev-style decision model
+tools\ollama.cmd pull qwen2.5:3b        # chat model for the crewAI agents
+(Ubuntu) docker compose up -d n8n       # our n8n on 5680, from the image already on the PC
+.venv\Scripts\python run_pipeline.py    # one full run -> runs\<timestamp>\
 ```
 
-Without Docker: `pip install -r requirements.txt`, then `python run_pipeline.py --offline`
-(rules decide, nothing is sent) or a full run with Ollama and n8n running.
+**Machine with internet, everything in Docker:** `docker compose --profile full up -d --build`.
+
+**Quick check without models:** `python run_pipeline.py --offline` (rules decide, nothing is sent).
 
 ## Data
 

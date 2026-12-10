@@ -6,8 +6,8 @@ Every number below comes from `results/` or a run folder in `runs/`.
 
 **Q. What does the system do, in one breath?**
 It looks at each sensor stream, works out its operating states and whether the signal
-repeats, picks z-score or FFT from that evidence, runs the analysis (KNIME for the engines,
-SciPy FFT for the bearings), predicts remaining life, decides a maintenance action per unit
+repeats, picks z-score or FFT from that evidence, runs the analysis (a scikit-learn engine for
+the engines, SciPy FFT for the bearings), predicts remaining life, decides a maintenance action per unit
 with a decision model checked by a safety guard, and n8n files the work orders and sends the alert.
 
 **Q. Why two datasets?**
@@ -44,7 +44,7 @@ loader picks each recording by its official CWRU number.
 ## Methods
 
 **Q. How are operating states found?** The Profiler agent clusters the 3 operating settings
-with k-Means and picks k by silhouette score: 6 for FD002, 1 for FD001. KNIME uses
+with k-Means and picks k by silhouette score: 6 for FD002, 1 for FD001. The engine uses
 `round(op_setting_1)` (altitude), which gives the same 6 groups on 100% of rows; that check
 is written in `01_sensor_profiler.md`.
 
@@ -61,7 +61,7 @@ after removing the trend. FFT if ≥ 0.25 and the window has ≥ 256 samples. Me
 **Q. Explain the FFT.** See `docs/FFT_LINE_BY_LINE.md` (15 numbered lines).
 
 **Q. Why Random Forest for RUL?** It handles non-linear wear curves, needs no feature
-scaling, runs inside KNIME with built-in nodes, and is explainable (feature importance).
+scaling, also exists as a built-in KNIME node, and is explainable (feature importance).
 200 trees, square-root feature sampling, seed 42.
 
 **Q. Why cap RUL at 125?** Early in life an engine looks new, so "250 cycles left" and
@@ -77,7 +77,7 @@ gives 44.9; the team's first pipeline gave 46.7 (FD001: 16.5 vs 41.9 vs 59.0). S
 
 **Q. What do the agents actually decide?** Profiler: number of states (k-Means + silhouette).
 Selector: z-score or FFT (the decision model's answer is recorded and compared, the code rule
-is binding). Analyst: health state per unit (fixed thresholds on KNIME / FFT results). Planner:
+is binding). Analyst: health state per unit (fixed thresholds on engine / FFT results). Planner:
 action per unit (decision model, binding unless the safety guard objects; the LLM reviewer can
 send units to a person). Every reviewer comments; disagreements are listed in the run summary.
 
@@ -107,9 +107,18 @@ written into `04_maintenance_planner.md`.
 
 ## Engineering
 
-**Q. How do you know KNIME is right?** `tools/compare_knime.py` compares the KNIME exports
-with the Python reference: baseline within 0.1%, health index within 0.001, RUL RMSE within
-2 cycles. Report: `results/knime_parity_fd002.md`.
+**Q. Why not KNIME?** The brief allowed scikit-learn and SciPy instead of KNIME, provided the
+FFT is explained line by line (`docs/FFT_LINE_BY_LINE.md`). The same engine is written as a
+KNIME workflow, node by node, in `docs/KNIME_BUILD_GUIDE.md` (parts A to G map one-to-one to
+the Python steps), and `tools/compare_knime.py` would check a KNIME build against the Python
+engine (baseline within 0.1%, health index within 0.1%, RUL RMSE within 2 cycles). The
+Analyst uses KNIME's exports only if that check passes; otherwise it runs the Python engine,
+which is what happened in the submitted run.
+
+**Q. What happened in the real run?** `results/real_run_2026-12-10/`: tev1 decided all 287
+units; the guard changed 25 (for example u103: model said "monitor" at 0.46 with 9 cycles
+left, so the guard grounded it); 46 truly critical engines, 0 left without action; bearings
+24 of 24 faulty actioned, 0 of 4 healthy; n8n filed 167 work orders; 92 minutes on CPU.
 
 **Q. Superpowers?** Design (`docs/superpowers/specs/`), plan (`docs/superpowers/plans/`),
 tests for every module (`tests/`), code review (`docs/superpowers/reviews/`).

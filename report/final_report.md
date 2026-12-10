@@ -1,8 +1,8 @@
 # State-Aware Agentic Health Monitoring for Turbofan Engines
 
-**Course:** Fraud Analytics and Anomaly Detection · **Faculty:** Prof. Ashok Kumar Harnal
-**Group:** Akshit Kansal (065008), Aman Malhi (065010), Mayank
-**Repository:** https://github.com/065008gif/turbofan-agentic-rul
+**Course:** Fraud Analytics and Anomaly Detection · **Faculty:** Prof. Ashok Kumar Harnal  
+**Group:** Akshit Kansal (065008), Aman Malhi (065010), Mayank  
+**Repository:** https://github.com/065008gif/turbofan-agentic-rul  
 **Submission:** 10 December 2026
 
 ---
@@ -30,13 +30,25 @@ made on real evidence in both directions.
 n8n schedule / manual trigger --HTTP--> api.py --> run_pipeline.py
   Agent 1  Sensor Profiler      --> 01_sensor_profiler.md
   Agent 2  Method Selector      --> 02_method_selector.md
-  Agent 3  Prognostics Analyst  --> 03_prognostics_analyst.md   (KNIME exports / SciPy FFT)
-  Agent 4  Maintenance Planner  --> 04_maintenance_planner.md  --webhook--> n8n: work-order file + Telegram alert
+  Agent 3  Prognostics Analyst  --> 03_prognostics_analyst.md   (scikit-learn engine / SciPy FFT)
+  Agent 4  Maintenance Planner  --> 04_maintenance_planner.md  --webhook--> n8n: work-order file (+ optional Telegram alert)
   Run summary and decisions.json --> 00_run_summary.md
-KNIME turbofan_health_rul.knwf: operating state -> per-state z-scores -> health index -> Random Forest RUL -> CSV exports
+Modelling engine: operating state -> per-state z-scores -> health index -> Random Forest RUL
 ```
 
-*[Figure 1: architecture diagram — insert `docs/screenshots/architecture.png`]*
+![Figure 1: architecture](../docs/screenshots/architecture.png)
+
+### 2.0 Choice of modelling engine
+
+The brief allowed KNIME or, alternatively, scikit-learn and SciPy with the FFT explained line
+by line. The submitted pipeline used the scikit-learn and SciPy route
+(`reference_python/turbofan_reference.py` for the engines, `engine/fft.py` for the bearings),
+with the FFT explained line by line in Appendix A. The same engine model was also specified as
+a KNIME workflow, node by node, in `docs/KNIME_BUILD_GUIDE.md` (7 parts, built-in nodes only),
+together with a parity checker (`tools/compare_knime.py`) that compares KNIME's exports with
+the Python engine table by table. The Prognostics Analyst was written to use KNIME's exports
+only when that check reported PASS, and to run the Python engine otherwise; in the submitted
+run the Python engine was used.
 
 ### 2.1 How decisions were made
 
@@ -60,7 +72,7 @@ tools (states, periodicity, z-scores, FFT features, remaining life). On top of t
 |---|---|---|---|
 | Sensor Profiler | number of operating states, signal character | k-Means with silhouette choice of k; periodicity score | `01_sensor_profiler.md` |
 | Method Selector | z-score or FFT per stream | periodicity ≥ 0.25 and window ≥ 256 samples; Jev-style noul "is this periodic?" | `02_method_selector.md` |
-| Prognostics Analyst | health state and remaining life per unit | KNIME exports (engines); FFT branch (bearings) | `03_prognostics_analyst.md` + charts |
+| Prognostics Analyst | health state and remaining life per unit | scikit-learn engine (engines); SciPy FFT branch (bearings) | `03_prognostics_analyst.md` + charts |
 | Maintenance Planner | action per unit: log, monitor, schedule maintenance, ground engine, human review | Jev-style choice per unit (4 per request), guard, LLM review | `04_maintenance_planner.md`, `decisions.json`, n8n work orders |
 
 The Profiler and Analyst made their decisions with tools and fixed thresholds; the Selector's
@@ -78,17 +90,32 @@ threshold, because with four options a 90% choice scores only about 0.69 on it. 
 
 ### 2.4 Automation (n8n)
 
-Two workflows were built. *Turbofan - scheduled pipeline run* started a run every day at
-07:00 or on demand, through the pipeline API. *Turbofan - action router* received the
-Planner's work orders on a webhook, wrote the run's work-order file, sent a Telegram alert
-listing engines to ground and units needing a person, and replied with what it had filed;
-the reply was recorded in the Planner's Markdown.
+Two workflows were built. *Turbofan - action router* received the Planner's work orders on a
+webhook, wrote the run's work-order file, optionally sent a Telegram alert listing engines to
+ground and units needing a person (the Telegram node was shipped disabled, because it needs a
+bot token), and replied with what it had filed; the reply was recorded in the Planner's
+Markdown. *Turbofan - scheduled pipeline run* started a run every day at 07:00 or on demand
+through the pipeline API (`api.py`); it was imported on the college PC, but the submitted run
+was started from the terminal, because the API container needs internet access to build.
+Both workflows were tested on n8n 1.123 and 2.35.5 (the version on the college PC).
 
 ### 2.5 Isolation on a shared machine
 
-All services ran in project-specific Docker containers (`turbofan-ollama`, `turbofan-n8n`,
-`turbofan-api`) on non-default ports (11435, 5680, 8765), so the project could not interfere
-with other users of the same college PC.
+The work ran on a college PC shared with another group, whose Ubuntu Docker had no internet
+access. The set-up was chosen so that nothing belonging to anyone else was changed:
+
+- **n8n** ran in one project container (`turbofan-n8n`, port 5680, reachable only from the PC)
+  started from the n8n image already on the PC, with pulling disabled, so no image was
+  downloaded or re-tagged.
+- **Ollama** was a separate portable copy inside the project folder, on port 11435 (the lab's
+  Ollama on 11434 was not touched), running at below-normal priority with one model loaded at
+  a time, and unloading after one minute idle. Its models, key and logs stayed in the folder.
+- **Python** packages were installed in a virtual environment inside the project folder, with
+  no pip cache left elsewhere.
+- Everything the project needed was in one folder (`D:\turbofan\turbofan-agentic-rul`).
+
+A full Docker set-up (Ollama, n8n and the API in containers) remained available in
+`docker-compose.yml` for machines with internet access (`docker compose --profile full up`).
 
 ## 3. Datasets (criterion B)
 
@@ -113,7 +140,7 @@ load's data. The loader selected each recording by its official CWRU number.
 
 For FD002, k-Means on the three operating settings with the number of clusters chosen by
 silhouette score found six states. The altitude setting was always within 0.008 of 0, 10,
-20, 25, 35 or 42, so the KNIME workflow used `round(op_setting_1)` as the state; the two
+20, 25, 35 or 42, so the modelling engine used `round(op_setting_1)` as the state; the two
 methods agreed on 100% of 53,759 rows. For the bearings, the state was the motor load.
 
 ### 4.2 z-score or FFT
@@ -123,7 +150,7 @@ removed, taken after the autocorrelation first turned negative. Engine sensors, 
 per flight, scored a median of 0.15 (FD002) and 0.10 (FD001); bearing vibration scored 0.70.
 The Method Selector therefore chose the z-score for the engines and the FFT for the bearings.
 
-### 4.3 Engines: state-aware z-scores, health index and remaining life (KNIME)
+### 4.3 Engines: state-aware z-scores, health index and remaining life
 
 - Healthy reference: the first 30 cycles of every training engine.
 - z = (reading − healthy mean of the same state) / healthy standard deviation of the same state.
@@ -132,10 +159,9 @@ The Method Selector therefore chose the z-score for the engines and the FFT for 
 - Model: Random Forest regression, 200 trees, square-root feature sampling, seed 42, trained
   on the 14 z-scores and the cycle number, tested on each test engine's last cycle.
 
-*[Figure 2: KNIME workflow — insert `docs/screenshots/knime_workflow.png`]*
-
-A Python copy of the workflow (`reference_python/`) was used to verify the KNIME exports
-(`tools/compare_knime.py`; result in `results/knime_parity_fd002.md`).
+The equivalent KNIME workflow (CSV Reader, Math Formula, Row Filter, Unpivot, GroupBy,
+Joiner, Pivot, Random Forest Learner and Predictor, Numeric Scorer, CSV Writer) is given node
+by node in `docs/KNIME_BUILD_GUIDE.md`; each Python step corresponds to one part (A to G).
 
 ### 4.4 Bearings: FFT features with per-load baselines
 
@@ -173,29 +199,48 @@ degraded, as well as all 100 training engines during their first 40, healthy, cy
 Against uncapped truth the new model's RMSE was 28.3 (FD002) and 17.7 (FD001): FD002 has
 many test engines with more than 125 cycles left, which the capped model reports as "125 or more".
 
-*[Figure 3: health index over life and predicted vs true RUL — `results/sample_run/fd002_health_and_rul.png`]*
+![Figure 2: FD002 health index over life and predicted vs true remaining life](../results/real_run_2026-12-10/fd002_health_and_rul.png)
+
+![Figure 3: bearing FFT features by load](../results/real_run_2026-12-10/bearing_fft_by_load.png)
 
 ### 5.3 Actions
 
-*[Mode of the run quoted here: to be stated from `results/sample_run/00_run_summary.md`
-(decision model or rule fallback)]*
+The submitted run (`results/real_run_2026-12-10/`, run `2026-12-10_15-15-38`) was made on
+the college PC in full mode: all four crewAI agents with their LLM reviewers (`qwen2.5:3b`),
+the Jev-style decision model `tev1` through Ollama's `/v1/systemone` interface, and n8n. It
+took 92 minutes, because both models ran on the processor.
 
-Scored against NASA's true remaining life: 46 test engines were truly within 15 cycles of
-failure; none was left without action (27 grounded, the rest scheduled for maintenance or
-sent for human review), and no engine with more than 80 cycles left was grounded. All 24
-faulty bearing recordings received an action and none of the 4 healthy ones did.
+| Planner outcome | Value |
+|---|---|
+| Units decided by the decision model | 287 of 287 (no rule fallback) |
+| Proposals changed by the code guard | 25 (safety overrides and escalations to a person) |
+| Engines truly within 15 cycles of failure | 46 |
+| ... grounded | 24 |
+| ... left without action | **0** |
+| Engines grounded with more than 80 cycles left | 0 |
+| Faulty bearing recordings actioned | 24 of 24 |
+| Healthy bearing recordings actioned | 0 of 4 |
+| Work orders filed by n8n | 167 |
+
+Two guard decisions show why the guard was kept. For engine u103 the decision model chose
+"monitor" (probability 0.46) although the predicted remaining life was 9 cycles; the guard
+grounded it. For engine u177 the model chose "ground engine" with probability 0.51; being
+below 0.70, it went to a person. The Planner's reviewer also listed five engines (u91, u98,
+u99, u103, u104) whose actions it considered inconsistent with their health-index trend, and
+recommended human review; this is shown in `04_maintenance_planner.md`.
 
 A test with a deliberately reckless decision model, answering "log only" with 95%
 probability for every unit, confirmed that the guard still grounded every engine predicted
 to be within 15 cycles of failure.
 
-*[Figure 4: Telegram alert and work-order file — `docs/screenshots/`]*
+The work-order file written by n8n is
+`results/real_run_2026-12-10/work_orders_2026-12-10_15-15-38.md`.
 
 ## 6. Explainability of the code (criteria C and E)
 
 - One module per responsibility, each opening with a docstring that states its purpose, inputs and outputs.
 - Every threshold in one file (`config.py`) with the reason for its value.
-- The FFT explained line by line (Appendix A); the KNIME workflow annotated by part.
+- The FFT explained line by line (Appendix A); the engine model also given as a KNIME workflow, node by node.
 - Automated tests for every module (Superpowers test-driven development: in each task the
   tests were written and seen to fail before the code was written; both were committed together).
 - Every run leaves a readable trail: one Markdown file per agent with the evidence, the
@@ -219,8 +264,11 @@ before code, and a final code review (`docs/superpowers/reviews/`).
   recording as the baseline windows (later in time, never overlapping). The 2.5% false-alarm
   rate is therefore within-recording. CWRU healthy and faulty files were also recorded in
   different sessions, which may make faults easier to separate than in service.
-- The Profiler's k-Means states were used as a check; the KNIME workflow and the analysis
-  used the altitude rule, which matched k-Means on 100% of rows for FD002.
+- The Profiler's k-Means states were used as a check; the analysis used the altitude rule,
+  which matched k-Means on 100% of rows for FD002.
+- The KNIME version of the engine was specified and given a parity check but was not built
+  for this submission; the scikit-learn and SciPy engine permitted by the brief was used.
+- On the college PC both models ran on the processor, so a full run took 92 minutes.
 
 ## Appendix A: FFT code line by line
 
@@ -228,4 +276,5 @@ before code, and a final code review (`docs/superpowers/reviews/`).
 
 ## Appendix B: Sample agent outputs
 
-*(the five Markdown files from `results/sample_run/`)*
+The five Markdown files of the submitted run are in `results/real_run_2026-12-10/`
+(`00_run_summary.md` to `04_maintenance_planner.md`), with `decisions.json` and the charts.
