@@ -76,7 +76,7 @@ router_nodes = [
           "options": {}}, [880, 0]),
 ]
 chain = ["Planner webhook", "Build work orders", "Save work-order file", "Telegram alert", "Reply to Planner"]
-router = {"name": "Turbofan - action router", "nodes": router_nodes,
+router = {"id": "TurbofanActionRt1", "name": "Turbofan - action router", "nodes": router_nodes,
           "connections": {a: {"main": [[{"node": b, "type": "main", "index": 0}]]} for a, b in zip(chain, chain[1:])},
           "active": False, "settings": {"executionOrder": "v1"}, "pinData": {}}
 
@@ -89,7 +89,7 @@ trigger_nodes = [
           "jsonBody": "{\"offline\": false, \"no_llm\": false}", "options": {"timeout": 1800000}},
          [260, 0]),
 ]
-trigger = {"name": "Turbofan - scheduled pipeline run", "nodes": trigger_nodes,
+trigger = {"id": "TurbofanRunTrig01", "name": "Turbofan - scheduled pipeline run", "nodes": trigger_nodes,
            "connections": {"Every day 07:00": {"main": [[{"node": "Start pipeline run", "type": "main", "index": 0}]]},
                            "Run now (manual)": {"main": [[{"node": "Start pipeline run", "type": "main", "index": 0}]]}},
            "active": False, "settings": {"executionOrder": "v1"}, "pinData": {}}

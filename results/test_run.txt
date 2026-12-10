@@ -12,3 +12,8 @@ Python 3.12 (same as the Docker image):
 Python 3.13:
 ........................................                                 [100%]
 40 passed in 67.36s (0:01:07)
+
+n8n 2.35.5 (the version on the college PC), 2026-12-10:
+both workflows imported with "n8n import:workflow"; action router published;
+real planner decisions (results/sample_run) posted to /webhook/turbofan-action ->
+HTTP 200, 149 work orders filed in one markdown file.
