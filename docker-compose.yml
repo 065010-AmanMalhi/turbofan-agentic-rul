@@ -1,4 +1,6 @@
 # Containers for THIS project only. The college PC is shared, so:
+#  - images use fixed version numbers, never "latest", so pulling them cannot change an
+#    image another group's containers use;
 #  - names, networks and storage are all prefixed "turbofan" (project name below);
 #  - ports are NOT the defaults (no clash with anyone's Ollama on 11434 or n8n on 5678);
 #  - ports are bound to 127.0.0.1, so nobody else on the college network can reach them;
@@ -6,7 +8,7 @@
 #    nothing of ours runs again.
 #
 #   http://localhost:5680    n8n            (container turbofan-n8n)
-#   http://localhost:11435   Ollama         (container turbofan-ollama, needs Ollama 0.35+)
+#   http://localhost:11435   Ollama         (container turbofan-ollama, Ollama 0.40.21)
 #   http://localhost:8765    pipeline API   (container turbofan-api, runs our Python code)
 #
 # The AI models (about 6.5 GB) are stored in ./ollama_models inside this project folder, not
@@ -20,7 +22,7 @@ name: turbofan
 
 services:
   ollama:
-    image: ollama/ollama:latest
+    image: ollama/ollama:0.40.21          # fixed version: never changes anyone's "latest" image
     container_name: turbofan-ollama
     ports:
       - "127.0.0.1:11435:11434"
@@ -29,7 +31,7 @@ services:
     restart: "no"
 
   n8n:
-    image: docker.n8n.io/n8nio/n8n:1.123.104   # the n8n version the workflows were tested on
+    image: n8nio/n8n:1.123.104   # Docker Hub copy; the version the workflows were tested on
     container_name: turbofan-n8n
     ports:
       - "127.0.0.1:5680:5678"

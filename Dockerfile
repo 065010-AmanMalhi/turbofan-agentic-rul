@@ -1,5 +1,6 @@
 # Image for the Python side of the project (agents + api). Built by docker-compose.yml.
-FROM python:3.12-slim
+# Fixed version, never a moving tag: on the shared college PC this cannot re-tag an image others use.
+FROM python:3.12.8-slim
 WORKDIR /app
 COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt

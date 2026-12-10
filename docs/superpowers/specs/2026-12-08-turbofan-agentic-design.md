@@ -251,7 +251,7 @@ Recorded so the design stays truthful; each change is reflected in the code and 
 5. **Telegram node ships disabled** so the n8n router activates without a bot; the
    work-order file is always written.
 6. **Shared-PC hardening.** Ports bound to 127.0.0.1, no auto-restart, n8n volume removed at
-   the end of each session, n8n image pinned to the tested version (1.123.104).
+   the end of each session, n8n image pinned to the tested version (1.123.104, from Docker Hub because docker.n8n.io is blocked on the college network); Ollama pinned to 0.40.21.
 7. **Evidence table above (section 4).** The "100 / 100 lowest-bin" figure was measured on FD001
    *training* engines; `tools/measure_previous_version.py` measures *test* engines (62 / 100).
    The previous version's RUL RMSE quoted in the report is the reproducible capped value
