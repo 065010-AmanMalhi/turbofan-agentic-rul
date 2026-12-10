@@ -1,27 +1,69 @@
+# Containers for THIS project only. The college PC is shared, so:
+#  - names and ports are prefixed / non-default (turbofan-*, 5680, 11435, 8765);
+#  - ports are bound to 127.0.0.1, so nobody else on the network can reach them;
+#  - containers never restart on their own (restart: "no");
+#  - images are never pulled as "latest" from the internet.
+#
+# TWO WAYS TO RUN
+# 1) College PC (Ubuntu's Docker has no internet; Windows has):
+#      docker compose up -d n8n          -> only our n8n container, from the n8n image already
+#                                           on the PC (copy college_pc.env to .env first)
+#      Ollama and Python run on Windows inside this folder (tools\start_ollama.cmd, .venv).
+# 2) A machine with internet, everything in Docker:
+#      docker compose --profile full up -d --build
+#
+#   http://localhost:5680    n8n            (container turbofan-n8n)
+#   http://localhost:11435   Ollama         (container turbofan-ollama, profile "full")
+#   http://localhost:8765    pipeline API   (container turbofan-api, profile "full")
+#
+# Stop: docker compose down        Leave the PC: also  docker volume rm turbofan_n8n_data
+name: turbofan
+
 services:
   ollama:
-    image: ollama/ollama:latest
-    container_name: sensor-ollama
+    profiles: ["full"]
+    image: ollama/ollama:0.40.21          # fixed version: never changes anyone's "latest" image
+    container_name: turbofan-ollama
     ports:
-      - "11434:11434"
+      - "127.0.0.1:11435:11434"
     volumes:
-      - ollama_data:/root/.ollama
-    restart: unless-stopped
+      - ./ollama_models:/root/.ollama
+    restart: "no"
 
   n8n:
-    image: docker.n8n.io/n8nio/n8n:latest
-    container_name: sensor-n8n
+    # Tested versions: 1.123.104 and 2.35.5. On the college PC, .env sets N8N_IMAGE to the copy
+    # already there (docker.n8n.io/n8nio/n8n:latest = version 2.35.5) and N8N_PULL_POLICY=never,
+    # which guarantees nothing is downloaded or re-tagged.
+    image: ${N8N_IMAGE:-n8nio/n8n:1.123.104}
+    pull_policy: ${N8N_PULL_POLICY:-missing}
+    container_name: turbofan-n8n
     ports:
-      - "5678:5678"
+      - "127.0.0.1:5680:5678"
     environment:
-      - N8N_HOST=localhost
-      - N8N_PORT=5678
-      - N8N_PROTOCOL=http
-      - WEBHOOK_URL=http://localhost:5678/
+      - WEBHOOK_URL=http://localhost:5680/
+      - GENERIC_TIMEZONE=Asia/Kolkata
+      - TZ=Asia/Kolkata
+      # n8n may only write files inside /files, which is the project's maintenance/ folder
+      - N8N_RESTRICT_FILE_ACCESS_TO=/files
+      - N8N_DIAGNOSTICS_ENABLED=false
     volumes:
       - n8n_data:/home/node/.n8n
-    restart: unless-stopped
+      - ./maintenance:/files
+    restart: "no"
+
+  api:
+    profiles: ["full"]
+    build: .
+    container_name: turbofan-api
+    ports:
+      - "127.0.0.1:8765:8765"
+    environment:
+      # inside Docker the services find each other by name
+      - OLLAMA_URL=http://ollama:11434
+      - N8N_ACTION_WEBHOOK=http://n8n:5678/webhook/turbofan-action
+    volumes:
+      - ./:/app
+    restart: "no"
 
 volumes:
-  ollama_data:
   n8n_data:

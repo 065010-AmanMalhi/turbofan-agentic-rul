@@ -1,106 +1,48 @@
-"""Explainable Fast Fourier Transform (FFT) spectral feature extractor using SciPy."""
+"""
+engine/fft.py
+-------------
+Fast Fourier Transform (FFT) features for one window of vibration. Explained line by
+line in docs/FFT_LINE_BY_LINE.md.
 
-from __future__ import annotations
+The idea in one sentence: the FFT rewrites a wiggly signal as a list of "how much of
+each frequency is in it". A healthy bearing hums at a few low frequencies; a damaged
+bearing gets hit by a small impact every time a ball rolls over the damage, and those
+impacts make the housing ring at high frequencies (thousands of Hz).
+
+Function
+- fft_features(window, fs) -> dict with
+    rms_g                 overall vibration level (time domain, for context)
+    dominant_freq_hz      the frequency with the most energy
+    spectral_centroid_hz  the "centre of mass" of the spectrum (higher = more high-frequency energy)
+    hf_band_ratio         share of energy between 2 kHz and 6 kHz (0..1)
+"""
 
 import numpy as np
-from pydantic import BaseModel
 from scipy.fft import rfft, rfftfreq
 
-
-class FFTResult(BaseModel):
-    """Frequency-domain summary extracted from a 1D sensor signal."""
-
-    dominant_frequency: float
-    peak_power: float
-    spectral_entropy: float
-    high_freq_ratio: float
-    top_frequencies: list[float]
+from config import BEARING_HF_BAND
 
 
-def compute_fft_features(signal: np.ndarray, sample_rate: float = 1.0) -> FFTResult:
-    """Compute single-sided FFT power spectrum and spectral metrics for a 1D signal.
+def fft_features(window, fs: float) -> dict:
+    x = np.asarray(window, dtype=float)              # 1. the samples as a float array
+    n = x.size                                        # 2. number of samples (4096)
+    x = x - x.mean()                                  # 3. remove the average (0 Hz offset)
+    rms = float(np.sqrt(np.mean(x ** 2)))             # 4. root-mean-square level of vibration
 
-    Line-by-line design for live defense:
-    1. Convert input to a 1D float64 NumPy array.
-    2. Guard short (< 2 samples) or constant signals (zero variance).
-    3. Subtract the DC mean so the 0 Hz offset does not dominate the spectrum.
-    4. Compute the real-input FFT (`rfft`) and corresponding frequency bins (`rfftfreq`).
-    5. Convert complex amplitudes to normalized power spectral density.
-    6. Extract dominant frequency, peak power, spectral entropy, and high-frequency ratio.
-    """
-    # Step 1: Ensure we have a clean 1D float64 array.
-    arr = np.asarray(signal, dtype=np.float64).ravel()
-    n = arr.size
+    spectrum = rfft(x)                                # 5. FFT of a real signal: n/2 + 1 complex numbers
+    freqs = rfftfreq(n, d=1.0 / fs)                   # 6. the frequency (Hz) each number belongs to
+    power = np.abs(spectrum) ** 2 / n                 # 7. energy at each frequency = |complex number|^2
 
-    # Step 2: A signal with fewer than 2 samples cannot resolve any oscillation.
-    if n < 2:
-        return FFTResult(
-            dominant_frequency=0.0,
-            peak_power=0.0,
-            spectral_entropy=0.0,
-            high_freq_ratio=0.0,
-            top_frequencies=[],
-        )
+    power[0] = 0.0                                    # 8. ignore 0 Hz (already removed in step 3)
+    total = power.sum()                               # 9. total energy in the window
+    if total <= 0:                                    # 10. a silent window has no spectrum to read
+        return {"rms_g": rms, "dominant_freq_hz": 0.0, "spectral_centroid_hz": 0.0, "hf_band_ratio": 0.0}
 
-    # Step 3: Remove the DC (0 Hz) mean so steady sensor levels do not mask oscillations.
-    centered = arr - np.mean(arr)
+    dominant = float(freqs[np.argmax(power)])         # 11. frequency with the most energy
+    centroid = float((freqs * power).sum() / total)   # 12. energy-weighted average frequency
+    low, high = BEARING_HF_BAND                       # 13. the 2-6 kHz band where impacts ring
+    in_band = (freqs >= low) & (freqs < high)         # 14. which frequency bins fall in that band
+    hf_ratio = float(power[in_band].sum() / total)    # 15. share of all energy inside the band
 
-    # If the centered signal is flat (zero variance), return zeroed spectral features.
-    if np.allclose(centered, 0.0, atol=1e-12):
-        return FFTResult(
-            dominant_frequency=0.0,
-            peak_power=0.0,
-            spectral_entropy=0.0,
-            high_freq_ratio=0.0,
-            top_frequencies=[],
-        )
-
-    # Step 4: Compute the real-valued Fast Fourier Transform and positive frequency bins.
-    # `rfft` returns N//2 + 1 complex coefficients from 0 Hz up to Nyquist (sample_rate / 2).
-    fft_coeffs = rfft(centered)
-    freqs = rfftfreq(n, d=1.0 / sample_rate)
-
-    # Step 5: Compute power spectrum (squared magnitude normalized by sample count).
-    power = (np.abs(fft_coeffs) ** 2) / n
-
-    # Exclude the 0 Hz DC bin (index 0) when searching for oscillatory peaks.
-    ac_freqs = freqs[1:]
-    ac_power = power[1:]
-    if ac_power.size == 0 or float(np.sum(ac_power)) <= 1e-12:
-        return FFTResult(
-            dominant_frequency=0.0,
-            peak_power=0.0,
-            spectral_entropy=0.0,
-            high_freq_ratio=0.0,
-            top_frequencies=[],
-        )
-
-    # Step 6a: Dominant frequency and peak power correspond to the strongest AC bin.
-    peak_idx = int(np.argmax(ac_power))
-    dominant_freq = float(ac_freqs[peak_idx])
-    peak_power = float(ac_power[peak_idx])
-
-    # Step 6b: Normalize AC power into a probability distribution for spectral entropy.
-    total_ac_power = float(np.sum(ac_power))
-    prob = ac_power / total_ac_power
-    nonzero = prob[prob > 0]
-    entropy = float(-np.sum(nonzero * np.log2(nonzero)))
-    max_entropy = float(np.log2(ac_power.size)) if ac_power.size > 1 else 1.0
-    normalized_entropy = entropy / max_entropy if max_entropy > 0 else 0.0
-
-    # Step 6c: High-frequency ratio = fraction of power above half the Nyquist frequency.
-    nyquist = sample_rate / 2.0
-    high_mask = ac_freqs >= (0.5 * nyquist)
-    high_freq_ratio = float(np.sum(ac_power[high_mask]) / total_ac_power)
-
-    # Step 6d: Top 3 frequencies sorted by descending spectral power.
-    top_indices = np.argsort(ac_power)[::-1][:3]
-    top_freqs = [float(ac_freqs[i]) for i in top_indices]
-
-    return FFTResult(
-        dominant_frequency=dominant_freq,
-        peak_power=peak_power,
-        spectral_entropy=float(normalized_entropy),
-        high_freq_ratio=high_freq_ratio,
-        top_frequencies=top_freqs,
-    )
+    return {"rms_g": rms, "dominant_freq_hz": dominant,
+            "spectral_centroid_hz": centroid, "hf_band_ratio": hf_ratio}

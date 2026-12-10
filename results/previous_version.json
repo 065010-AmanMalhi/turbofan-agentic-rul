@@ -1,0 +1,22 @@
+{
+  "FD001": {
+    "test_engines": 100,
+    "rmse_raw": 60.63180353576825,
+    "rmse_capped": 59.02582146823541,
+    "test_engines_labelled_degraded": 100,
+    "train_engines_first_40_cycles_labelled_degraded": 100,
+    "train_engines": 100,
+    "fft_dominant_frequency_is_lowest_bin": 62,
+    "train_engines_condition_shift_under_prompt_rule": 0
+  },
+  "FD002": {
+    "test_engines": 259,
+    "rmse_raw": 54.68604707943101,
+    "rmse_capped": 46.700144684074736,
+    "test_engines_labelled_degraded": 98,
+    "train_engines_first_40_cycles_labelled_degraded": 102,
+    "train_engines": 260,
+    "fft_dominant_frequency_is_lowest_bin": 6,
+    "train_engines_condition_shift_under_prompt_rule": 260
+  }
+}

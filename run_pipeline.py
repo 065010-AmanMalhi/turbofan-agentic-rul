@@ -1,218 +1,115 @@
-"""CLI entrypoint for the Sensor Data Agentic Pipeline (post-KNIME or raw CMAPSS)."""
+"""
+run_pipeline.py
+---------------
+Runs the whole agentic pipeline once and writes everything to runs/YYYY-MM-DD_HH-MM-SS/:
 
-from __future__ import annotations
+  00_run_summary.md          what happened, in one page
+  01_sensor_profiler.md      Agent 1: what the data looks like
+  02_method_selector.md      Agent 2: z-score or FFT, and why
+  03_prognostics_analyst.md  Agent 3: health states, remaining life, accuracy (+ charts)
+  04_maintenance_planner.md  Agent 4: actions, guard decisions, n8n result
+  decisions.json             every unit's decision, machine-readable
 
-import os
+Usage
+  python run_pipeline.py                 full run: decision model + LLM reviews + n8n
+  python run_pipeline.py --offline       no Ollama, no n8n: rules decide, nothing is sent
+  python run_pipeline.py --no-llm        decision model and n8n, but skip LLM reviews (faster)
 
-# Guard against OpenBLAS thread-pool memory exhaustion when Docker/WSL2 are active on Windows.
-os.environ.setdefault("OPENBLAS_NUM_THREADS", "1")
-os.environ.setdefault("OMP_NUM_THREADS", "1")
+It can also be started from n8n through api.py (POST /run).
+"""
 
 import argparse
+import sys
+import time
 from pathlib import Path
 
-import pandas as pd
-
-from agents.crew import CrewRunResult, run_thread_crew
-from agents.logger import RunLogger
-from engine.fft import compute_fft_features
-from engine.strategy_selector import select_strategy
-from engine.zscore import compute_zscore_features
-from jev.jev_client import JevDecision, classify_thread_state
-
-# Standard 26-column schema for NASA CMAPSS datasets (FD001-FD004).
-CMAPSS_COLUMNS: list[str] = (
-    ["unit_number", "time_in_cycles"]
-    + [f"op_setting_{i}" for i in range(1, 4)]
-    + [f"sensor_{i}" for i in range(1, 22)]
-)
-SENSOR_COLUMNS: list[str] = [f"sensor_{i}" for i in range(1, 22)]
-OP_COLUMNS: list[str] = [f"op_setting_{i}" for i in range(1, 4)]
+from agents import analyst, planner, profiler, selector
+from agents.llm import offline_review, review
+from agents.run_folder import RunFolder
+from config import DECISION_MODEL, N8N_ACTION_WEBHOOK, OLLAMA_URL, RUNS_DIR
+from decision.jev_client import DecisionClient
 
 
-def load_thread_data(
-    dataset: str,
-    units: list[int] | None,
-    all_units: bool,
-    processed_dir: Path = Path("data/processed"),
-    raw_dir: Path = Path("data/raw"),
-) -> dict[str, pd.DataFrame]:
-    """Load per-thread CMAPSS DataFrames from ``data/processed/`` or ``data/raw/``.
-
-    KNIME exports per-unit CSVs into ``data/processed/<dataset>_unit_<id>.csv``.
-    If those CSVs are not yet present, falls back to parsing ``data/raw/train_<dataset>.txt``.
-    Raises ``FileNotFoundError`` if neither source exists and ``ValueError`` if requested
-    unit IDs are missing.
-    """
-    processed_files = sorted(processed_dir.glob(f"{dataset}_unit_*.csv")) if processed_dir.exists() else []
-    threads: dict[str, pd.DataFrame] = {}
-
-    if processed_files:
-        for csv_path in processed_files:
-            df = pd.read_csv(csv_path)
-            if df.empty or "unit_number" not in df.columns:
-                continue
-            unit_id = int(df["unit_number"].iloc[0])
-            if all_units or (units is None) or (unit_id in units):
-                threads[f"{dataset}_unit_{unit_id}"] = df
-        if units is not None and not all_units:
-            loaded_units = {int(df["unit_number"].iloc[0]) for df in threads.values()}
-            missing = [u for u in units if u not in loaded_units]
-            if missing:
-                raise ValueError(f"Requested unit(s) {missing} not found in {processed_dir}.")
-    else:
-        raw_file = raw_dir / f"train_{dataset}.txt"
-        if not raw_file.exists():
-            raise FileNotFoundError(
-                f"Neither processed CSVs in {processed_dir} nor raw file {raw_file} exist."
-            )
-        raw_df = pd.read_csv(raw_file, sep=r"\s+", header=None, names=CMAPSS_COLUMNS)
-        available = sorted(raw_df["unit_number"].unique().tolist())
-        target_units = available if (all_units or units is None) else units
-        missing = [u for u in target_units if u not in available]
-        if missing:
-            raise ValueError(f"Requested unit(s) {missing} not found in {raw_file}.")
-        for unit_id in target_units:
-            unit_df = raw_df[raw_df["unit_number"] == unit_id].reset_index(drop=True)
-            threads[f"{dataset}_unit_{unit_id}"] = unit_df
-
-    if not threads:
-        raise ValueError(f"No matching threads found for dataset={dataset}, units={units}.")
-    return threads
+def _review(agent_module, evidence: str, use_llm: bool, units=()):
+    if not use_llm:
+        return offline_review("LLM reviews switched off for this run")
+    return review(agent_module.ROLE, agent_module.GOAL, agent_module.BACKSTORY, evidence, units)
 
 
-def _mock_jev_decision(features: dict) -> JevDecision:
-    """Deterministic Jev fallback used only when ``--mock-llm`` is explicitly passed."""
-    max_z = float(features.get("max_abs_z", 0.0))
-    op_std = float(features.get("op_setting_std", 0.0))
-    if op_std > 0.5 and max_z < 3.0:
-        return JevDecision(
-            predicted_state="condition_shift",
-            confidence=0.81,
-            probabilities={"normal": 0.12, "degraded": 0.07, "condition_shift": 0.81},
-            model="mock-jev",
-        )
-    if max_z >= 2.5:
-        return JevDecision(
-            predicted_state="degraded",
-            confidence=0.84,
-            probabilities={"normal": 0.08, "degraded": 0.84, "condition_shift": 0.08},
-            model="mock-jev",
-        )
-    return JevDecision(
-        predicted_state="normal",
-        confidence=0.88,
-        probabilities={"normal": 0.88, "degraded": 0.07, "condition_shift": 0.05},
-        model="mock-jev",
-    )
+def run(offline: bool = False, use_llm: bool = True, runs_dir: Path = RUNS_DIR,
+        n8n_url: str | None = N8N_ACTION_WEBHOOK, log=print) -> Path:
+    started = time.time()
+    folder = RunFolder(runs_dir)
+    use_llm = use_llm and not offline
+    client = None if offline else DecisionClient(OLLAMA_URL, DECISION_MODEL)
+    log(f"run folder: {folder.path}")
 
+    # ---- Agent 1: Sensor Profiler
+    log("1/4 Sensor Profiler: measuring the streams ...")
+    profiles = [profiler.profile_turbofan("FD002"), profiler.profile_turbofan("FD001"), profiler.profile_bearings()]
+    rev1 = _review(profiler, profiler.evidence_text(profiles), use_llm)
+    folder.write_md("01_sensor_profiler.md", "Agent 1 - Sensor Profiler", profiler.markdown(profiles, rev1))
 
-def run_pipeline(
-    dataset: str = "FD001",
-    units: list[int] | None = None,
-    all_units: bool = False,
-    model: str = "qwen2.5:3b",
-    ollama_url: str = "http://localhost:11434",
-    n8n_url: str = "http://localhost:5678/webhook/sensor-action",
-    mock_llm: bool = False,
-) -> list[CrewRunResult]:
-    """Execute strategy selection, z-score/FFT, Jev, CrewAI, and n8n across threads."""
-    target_units = None if all_units else (units if units is not None else [1, 2, 3])
-    threads = load_thread_data(dataset, units=target_units, all_units=all_units)
-    logger = RunLogger(base_dir="logs")
-    results: list[CrewRunResult] = []
+    # ---- Agent 2: Method Selector
+    log("2/4 Method Selector: z-score or FFT ...")
+    methods, model_note = selector.decide(profiles, client)
+    rev2 = _review(selector, selector.evidence_text(methods), use_llm)
+    folder.write_md("02_method_selector.md", "Agent 2 - Method Selector", selector.markdown(methods, model_note, rev2))
 
-    for thread_id, df in threads.items():
-        strategy = select_strategy(df, SENSOR_COLUMNS)
-        z_res = compute_zscore_features(df, SENSOR_COLUMNS) if strategy.strategy in ("zscore", "both") else None
-
-        # Run FFT on the highest-variance sensor when FFT or both is selected.
-        variances = df[SENSOR_COLUMNS].var(numeric_only=True).fillna(0.0)
-        top_sensor = str(variances.idxmax())
-        fft_res = (
-            compute_fft_features(df[top_sensor].to_numpy(dtype=float))
-            if strategy.strategy in ("fft", "both")
-            else None
-        )
-
-        op_std = float(df[OP_COLUMNS].std(numeric_only=True).max())
-        state_payload = {
-            "thread_id": thread_id,
-            "cycles": int(len(df)),
-            "strategy": strategy.strategy,
-            "op_setting_std": round(op_std, 4),
-            "max_abs_z": round(z_res.max_abs_z, 3) if z_res else 0.0,
-            "flagged_sensors": z_res.flagged_sensors[:5] if z_res else [],
-            "dominant_frequency": round(fft_res.dominant_frequency, 4) if fft_res else 0.0,
-            "spectral_entropy": round(fft_res.spectral_entropy, 4) if fft_res else 0.0,
-        }
-
-        logger.log(
-            "engine",
-            thread_id,
-            "Strategy & Feature Extraction",
-            f"**Selected Strategy:** `{strategy.strategy}`\n**Rationale:** {strategy.rationale}\n\n"
-            f"**Feature Summary:** `{state_payload}`",
-        )
-
-        jev_decision = (
-            _mock_jev_decision(state_payload)
-            if mock_llm
-            else classify_thread_state(state_payload, model=model, base_url=ollama_url)
-        )
-
-        if mock_llm:
-            from unittest.mock import patch
-
-            with patch("agents.crew.Crew.kickoff", return_value=f"Mocked CrewAI reasoning for {thread_id}"):
-                res = run_thread_crew(
-                    thread_id=thread_id,
-                    features=state_payload,
-                    jev_decision=jev_decision,
-                    logger=logger,
-                    n8n_webhook_url=n8n_url,
-                    llm_model=f"ollama/{model}",
-                    ollama_base_url=ollama_url,
-                )
+    # ---- Agent 3: Prognostics Analyst (runs the branch the Selector chose for each stream)
+    log("3/4 Prognostics Analyst: running the chosen analysis ...")
+    results = {}
+    for p in profiles:
+        method = methods[p["name"]]["method"]
+        if p["kind"] == "turbofan" and method == "zscore":
+            results[p["name"]] = analyst.analyse_turbofan(p["dataset"], folder.path)
+        elif p["kind"] == "bearing" and method == "fft":
+            results[p["name"]] = analyst.analyse_bearing_stream(folder.path)
         else:
-            res = run_thread_crew(
-                thread_id=thread_id,
-                features=state_payload,
-                jev_decision=jev_decision,
-                logger=logger,
-                n8n_webhook_url=n8n_url,
-                llm_model=f"ollama/{model}",
-                ollama_base_url=ollama_url,
-            )
-        results.append(res)
+            log(f"   {p['name']}: method {method} has no analysis branch for this data; stream skipped")
+    rev3 = _review(analyst, analyst.evidence_text(results), use_llm)
+    folder.write_md("03_prognostics_analyst.md", "Agent 3 - Prognostics Analyst", analyst.markdown(results, rev3))
 
-    return results
+    # ---- Agent 4: Maintenance Planner (acts on the main engine fleet FD002 and the bearings;
+    #      FD001 is analysed as the single-state contrast only)
+    log("4/4 Maintenance Planner: deciding actions ...")
+    to_plan = {k: v for k, v in results.items() if k != "turbofan_FD001"}
+    decisions, plan_note = planner.plan(to_plan, client)
+    rev4 = _review(planner, planner.evidence_text(decisions), use_llm, planner.units_for_review(decisions))
+    planner.apply_review(decisions, rev4)
+    scores = planner.evaluate(decisions)
+    n8n = planner.send_to_n8n(None if offline else n8n_url, folder.id, decisions)
+    folder.write_md("04_maintenance_planner.md", "Agent 4 - Maintenance Planner",
+                    planner.markdown(decisions, plan_note, rev4, n8n, scores))
+    folder.write_json("decisions.json", {"run_id": folder.id, "scores": scores, "n8n": n8n, "decisions": decisions})
 
+    # ---- summary
+    fd2 = results.get("turbofan_FD002", {}).get("metrics", {})
+    mode = "offline (rules only, nothing sent)" if offline else ("full" if use_llm else "no LLM reviews")
+    reviews = {"Profiler": rev1, "Selector": rev2, "Analyst": rev3, "Planner": rev4}
+    disagreed = [f"{k} ({v.explanation[:150]})" for k, v in reviews.items() if v.source == "llm" and not v.agree]
+    folder.write_md("00_run_summary.md", "Run summary", f"""
+- Mode: **{mode}**; decision model `{DECISION_MODEL}` at {OLLAMA_URL}
+- Methods chosen: {', '.join(f"{n} -> **{d['method']}**" for n, d in methods.items())}
+- FD002 remaining-life error (RMSE, capped): **{fd2.get('rmse_capped', float('nan')):.1f} cycles** on {fd2.get('engines', 0)} test engines
+- Truly critical engines (true RUL <= 15): {scores.get('engines_truly_critical')}; grounded: {scores.get('critical_grounded')}; missed: {scores.get('critical_missed')}
+- Faulty bearings actioned: {scores.get('faulty_bearings_actioned')} of {scores.get('faulty_bearings')}; healthy bearings actioned: {scores.get('healthy_bearings_actioned')}
+- n8n: {n8n.get('detail', '')[:160] if not n8n.get('sent') else 'sent: ' + n8n.get('detail', '')[:150]}
+- LLM reviews: {', '.join(f'{k}: {v.source}' for k, v in reviews.items())}
+- Reviewers who disagreed (a person should read their md): {'; '.join(disagreed) or 'none'}
+- Duration: {time.time() - started:.0f} s
 
-def main() -> None:
-    parser = argparse.ArgumentParser(description="Run Sensor Data Agentic Pipeline")
-    parser.add_argument("--dataset", default="FD001", choices=["FD001", "FD002", "FD003", "FD004"])
-    parser.add_argument("--units", default="1,2,3", help="Comma-separated unit IDs (default: 1,2,3)")
-    parser.add_argument("--all", action="store_true", help="Run all units in the dataset")
-    parser.add_argument("--model", default="qwen2.5:3b", help="Local Ollama model tag")
-    parser.add_argument("--ollama-url", default="http://localhost:11434")
-    parser.add_argument("--n8n-url", default="http://localhost:5678/webhook/sensor-action")
-    parser.add_argument("--mock-llm", action="store_true", help="Use deterministic mock instead of Ollama")
-    args = parser.parse_args()
-
-    units = [int(u.strip()) for u in args.units.split(",") if u.strip()]
-    results = run_pipeline(
-        dataset=args.dataset,
-        units=units,
-        all_units=args.all,
-        model=args.model,
-        ollama_url=args.ollama_url,
-        n8n_url=args.n8n_url,
-        mock_llm=args.mock_llm,
-    )
-    for r in results:
-        print(f"[{r.thread_id}] RUL={r.estimated_rul} | action={r.action} | n8n={r.webhook_status}")
+Files: 01_sensor_profiler.md, 02_method_selector.md, 03_prognostics_analyst.md,
+04_maintenance_planner.md, decisions.json, charts (*.png).
+""")
+    log(f"done in {time.time() - started:.0f} s -> {folder.path}")
+    return folder.path
 
 
 if __name__ == "__main__":
-    main()
+    parser = argparse.ArgumentParser(description="Run the state-aware agentic pipeline once.")
+    parser.add_argument("--offline", action="store_true", help="no Ollama, no n8n; rules decide")
+    parser.add_argument("--no-llm", action="store_true", help="skip the LLM reviews")
+    args = parser.parse_args()
+    run(offline=args.offline, use_llm=not args.no_llm)
+    sys.exit(0)

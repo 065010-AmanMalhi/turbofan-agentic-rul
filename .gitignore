@@ -6,5 +6,16 @@ __pycache__/
 logs/
 data/processed/
 data/raw/*.txt
+!data/raw/*_FD001.txt
+!data/raw/*_FD002.txt
 !.gitkeep
 .crewai_local/
+runs/
+reference_outputs/
+.env
+ollama_models/
+.venv/
+ollama_app/
+.crewai_local/
+ollama_app.zip
+.ollama_home/
