@@ -12,8 +12,8 @@ time, pressing Enter after each. Text after `#` is a comment: don't type it.
 ## 1. Our folder and the code
 
 ```
-mkdir C:\turbofan
-cd /d C:\turbofan
+mkdir D:\turbofan
+cd /d D:\turbofan
 git clone https://065008gif@github.com/065008gif/turbofan-agentic-rul.git
 cd turbofan-agentic-rul
 ```
@@ -81,7 +81,7 @@ Expected: `40 passed`.
 1. Open **http://localhost:5680** in the browser. n8n asks you to create an owner account.
    This account exists only inside our container; use your email and a new password.
 2. **Workflows → Create / ⋯ menu → Import from File** → choose
-   `C:\turbofan\turbofan-agentic-rul\automation\n8n_action_router.json`. Save.
+   `D:\turbofan\turbofan-agentic-rul\automation\n8n_action_router.json`. Save.
 3. Do the same for `automation\n8n_run_trigger.json`. Save.
 
 ### Telegram alert (5 minutes, on your phone)
@@ -110,7 +110,7 @@ From n8n: open **Turbofan - scheduled pipeline run** → **Execute workflow**. O
 docker exec turbofan-api python run_pipeline.py
 ```
 
-A new folder appears in `C:\turbofan\turbofan-agentic-rul\runs\` with the md files and
+A new folder appears in `D:\turbofan\turbofan-agentic-rul\runs\` with the md files and
 charts; your phone gets the Telegram alert; `maintenance\` gets the work-order file.
 
 ## 5. KNIME
@@ -154,7 +154,7 @@ any other account, **stop** and sign that account out in the window ("Use anothe
 ## 7. Clean exit (every time you leave the PC)
 
 ```
-cd /d C:\turbofan\turbofan-agentic-rul
+cd /d D:\turbofan\turbofan-agentic-rul
 docker compose down
 docker volume rm turbofan_n8n_data
 git credential-manager github logout 065008gif
@@ -164,8 +164,8 @@ git credential-manager github logout 065008gif
   `docker-compose.yml`). It does not touch anyone else's.
 - `docker volume rm turbofan_n8n_data` deletes our n8n account and the Telegram token from
   the PC. Next time, n8n setup (step 3) is repeated: about 5 minutes. The downloaded AI
-  models (`turbofan_ollama_models`) are kept so they need not be downloaded again; they
-  contain no personal data.
+  models stay in `D:\turbofan\turbofan-agentic-rul\ollama_models` so they need not be
+  downloaded again; they contain no personal data and are never committed to Git.
 - The last line removes our saved GitHub login from the PC. If it says the command is not
   found: Windows key → **Credential Manager** → **Windows Credentials** → remove only the
   entries containing `065008gif`.
@@ -173,5 +173,5 @@ git credential-manager github logout 065008gif
   the n8n page, then close the browser.
 - KNIME: File → Exit.
 
-Our folder `C:\turbofan` can stay (KNIME needs it for the viva) or be deleted; after the steps
+Our folder `D:\turbofan` can stay (KNIME needs it for the viva) or be deleted; after the steps
 above it holds no passwords or tokens.

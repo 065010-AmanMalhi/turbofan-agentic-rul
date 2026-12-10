@@ -31,7 +31,7 @@ reference and prints PASS or FAIL for each part.
   this guide. This makes the workflow readable in the viva.
 
 **Paths:** wherever this guide says `<PROJECT>`, use the folder you cloned the repo into,
-for example `C:\turbofan\turbofan-agentic-rul`.
+for example `D:\turbofan\turbofan-agentic-rul`.
 
 ---
 

@@ -13,3 +13,4 @@ data/raw/*.txt
 runs/
 reference_outputs/
 .env
+ollama_models/
