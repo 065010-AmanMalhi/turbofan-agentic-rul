@@ -1,4 +1,9 @@
-Test run 2026-12-08 23:39 IST
+Test run 2026-12-10 14:32 IST
+
+Python 3.11 (college PC version), numpy 2.4.6, scipy 1.17.1:
+40 passed
+FD002 RMSE 16.6, FD001 RMSE 16.5 (unchanged)
+
 
 Python 3.12 (same as the Docker image):
 ........................................                                 [100%]

@@ -1,27 +1,27 @@
 # Containers for THIS project only. The college PC is shared, so:
-#  - images use fixed version numbers, never "latest", so pulling them cannot change an
-#    image another group's containers use;
-#  - names, networks and storage are all prefixed "turbofan" (project name below);
-#  - ports are NOT the defaults (no clash with anyone's Ollama on 11434 or n8n on 5678);
-#  - ports are bound to 127.0.0.1, so nobody else on the college network can reach them;
-#  - containers never restart on their own (restart: "no"): after `docker compose down`
-#    nothing of ours runs again.
+#  - names and ports are prefixed / non-default (turbofan-*, 5680, 11435, 8765);
+#  - ports are bound to 127.0.0.1, so nobody else on the network can reach them;
+#  - containers never restart on their own (restart: "no");
+#  - images are never pulled as "latest" from the internet.
+#
+# TWO WAYS TO RUN
+# 1) College PC (Ubuntu's Docker has no internet; Windows has):
+#      docker compose up -d n8n          -> only our n8n container, from the n8n image already
+#                                           on the PC (copy college_pc.env to .env first)
+#      Ollama and Python run on Windows inside this folder (tools\start_ollama.cmd, .venv).
+# 2) A machine with internet, everything in Docker:
+#      docker compose --profile full up -d --build
 #
 #   http://localhost:5680    n8n            (container turbofan-n8n)
-#   http://localhost:11435   Ollama         (container turbofan-ollama, Ollama 0.40.21)
-#   http://localhost:8765    pipeline API   (container turbofan-api, runs our Python code)
+#   http://localhost:11435   Ollama         (container turbofan-ollama, profile "full")
+#   http://localhost:8765    pipeline API   (container turbofan-api, profile "full")
 #
-# The AI models (about 6.5 GB) are stored in ./ollama_models inside this project folder, not
-# in Docker's shared storage. Put the project on a drive with space (the college PC: D:).
-#
-# Start: docker compose up -d --build
-# Stop:  docker compose down                      (keeps the models in ./ollama_models and the n8n setup)
-# Leave: docker compose down + docker volume rm turbofan_n8n_data   (also deletes our n8n
-#        account and Telegram token from the PC; see docs/SETUP_GUIDE.md step 7)
+# Stop: docker compose down        Leave the PC: also  docker volume rm turbofan_n8n_data
 name: turbofan
 
 services:
   ollama:
+    profiles: ["full"]
     image: ollama/ollama:0.40.21          # fixed version: never changes anyone's "latest" image
     container_name: turbofan-ollama
     ports:
@@ -31,7 +31,11 @@ services:
     restart: "no"
 
   n8n:
-    image: n8nio/n8n:1.123.104   # Docker Hub copy; the version the workflows were tested on
+    # Tested versions: 1.123.104 and 2.35.5. On the college PC, .env sets N8N_IMAGE to the copy
+    # already there (docker.n8n.io/n8nio/n8n:latest = version 2.35.5) and N8N_PULL_POLICY=never,
+    # which guarantees nothing is downloaded or re-tagged.
+    image: ${N8N_IMAGE:-n8nio/n8n:1.123.104}
+    pull_policy: ${N8N_PULL_POLICY:-missing}
     container_name: turbofan-n8n
     ports:
       - "127.0.0.1:5680:5678"
@@ -48,6 +52,7 @@ services:
     restart: "no"
 
   api:
+    profiles: ["full"]
     build: .
     container_name: turbofan-api
     ports:
@@ -58,9 +63,6 @@ services:
       - N8N_ACTION_WEBHOOK=http://n8n:5678/webhook/turbofan-action
     volumes:
       - ./:/app
-    depends_on:
-      - ollama
-      - n8n
     restart: "no"
 
 volumes:

@@ -14,3 +14,7 @@ runs/
 reference_outputs/
 .env
 ollama_models/
+.venv/
+ollama_app/
+.crewai_local/
+ollama_app.zip
